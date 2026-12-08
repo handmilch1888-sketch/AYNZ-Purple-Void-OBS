@@ -10,6 +10,9 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 PACK = ROOT / 'J7yx-100-Follower-Pack'
+# Rebuild from a clean directory so renamed/removed assets never linger in the ZIP.
+if PACK.exists():
+    shutil.rmtree(PACK)
 TEX = PACK / 'assets/minecraft/textures'
 NAVY = (18, 31, 54, 255)
 DEEP = (11, 20, 37, 255)
