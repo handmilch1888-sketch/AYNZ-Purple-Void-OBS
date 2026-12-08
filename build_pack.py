@@ -41,6 +41,19 @@ PREVIEW = Path("/tmp/pack_preview")
 PREVIEW.mkdir(parents=True, exist_ok=True)
 
 TEX = Path("assets/minecraft/textures")
+RESTORE = REPO / "restore/v3"
+# Phase 5: these were rolled back to the v3 files verbatim (byte-for-byte).
+RESTORED_V3 = {
+    "obsidian.png": "assets/minecraft/textures/block/obsidian.png",
+    "inventory.png": "assets/minecraft/textures/gui/container/inventory.png",
+    "mace.png": "assets/minecraft/textures/item/mace.png",
+    "wind_charge.png": "assets/minecraft/textures/item/wind_charge.png",
+    "netherite_axe.png": "assets/minecraft/textures/item/netherite_axe.png",
+    "netherite_hoe.png": "assets/minecraft/textures/item/netherite_hoe.png",
+    "netherite_pickaxe.png": "assets/minecraft/textures/item/netherite_pickaxe.png",
+    "netherite_shovel.png": "assets/minecraft/textures/item/netherite_shovel.png",
+    "netherite_sword.png": "assets/minecraft/textures/item/netherite_sword.png",
+}
 MDL = Path("assets/minecraft/models")
 
 # --------------------------------------------------------------------------- #
@@ -415,17 +428,17 @@ def build_totem():
 # Blocks
 # --------------------------------------------------------------------------- #
 STONE_LEVELS = [(117, 117, 117), (127, 127, 127), (138, 138, 138)]
-STONE_BRICK_LEVELS = [(106, 106, 106), (118, 118, 118), (130, 130, 130), (141, 141, 141)]
+STONE_BRICK_LEVELS = [(112, 112, 112), (122, 122, 122), (132, 132, 132), (141, 141, 141)]
 COBBLE_LEVELS = [(96, 96, 96), (109, 109, 109), (123, 123, 123), (138, 138, 138), (154, 154, 154)]
 DEEPSLATE_LEVELS = [(46, 46, 52), (58, 58, 65), (72, 72, 80)]
-DEEPSLATE_BRICK_LEVELS = [(44, 44, 50), (56, 56, 63), (68, 68, 76), (80, 80, 90)]
+DEEPSLATE_BRICK_LEVELS = [(48, 48, 54), (56, 56, 62), (64, 64, 71), (72, 72, 80)]
 DIRT_LEVELS = [(86, 62, 45), (101, 73, 52), (116, 84, 60), (130, 95, 68), (145, 107, 77)]
 
 # Phase 4 authored palettes (all centred on the Vanilla block's own average so
 # the rest of each block family still matches).
-STONE_AUTHOR = [(114, 114, 114), (124, 124, 124), (134, 134, 134)]
-DEEPSLATE_AUTHOR = [(48, 48, 54), (57, 57, 64), (67, 67, 75)]
-DIRT_AUTHOR = [(99, 69, 48), (114, 82, 58), (128, 94, 67), (143, 105, 76)]
+STONE_AUTHOR = [(126, 126, 126), (131, 131, 131), (136, 136, 136)]
+DEEPSLATE_AUTHOR = [(56, 56, 62), (62, 62, 68), (68, 68, 75)]
+DIRT_AUTHOR = [(112, 80, 56), (118, 86, 61), (124, 92, 67)]
 GRASS_TOP_AUTHOR = [(133, 133, 133), (144, 144, 144), (156, 156, 156)]
 GRASS_SIDE_GREEN = [(103, 167, 61), (117, 181, 75), (130, 193, 87)]
 GRASS_OVERLAY_GREY = [(134, 134, 134), (144, 144, 144), (155, 155, 155)]
@@ -436,6 +449,43 @@ OBSIDIAN_AUTHOR = [(12, 8, 20), (25, 17, 38), (31, 68, 95), (72, 152, 196), (104
 GRASS_SIDE_DEPTH = [3, 2, 3, 3, 4, 1, 3, 2, 4, 3, 4, 3, 2, 3, 3, 2]
 
 
+
+# Glowstone: nine luminous lumps on a jittered 3x3 lattice, evaluated with a
+# toroidal (wrapping) distance so the tile repeats seamlessly.  Concentric
+# steps around each lump -> dark crevices, a medium body and tight highlights,
+# which is structured by construction instead of being noise.
+# (cx, cy, weight, peak level)
+GLOW_LUMPS = [
+    (3.0, 2.8, 1.10, 3), (9.6, 2.4, 1.00, 2), (14.2, 6.2, 1.05, 3),
+    (4.6, 8.4, 1.00, 2), (10.6, 9.6, 1.15, 3), (2.8, 13.4, 0.95, 2),
+    (8.6, 14.6, 1.05, 2), (13.4, 12.6, 0.90, 2),
+]
+
+
+def build_glowstone_texture():
+    idx = np.zeros((16, 16), np.int16)
+    for y in range(16):
+        for x in range(16):
+            best = 1e9
+            peak = 1
+            for cx, cy, w, pk in GLOW_LUMPS:
+                dx = min(abs(x + 0.5 - cx), 16 - abs(x + 0.5 - cx))
+                dy = min(abs(y + 0.5 - cy), 16 - abs(y + 0.5 - cy))
+                d = np.hypot(dx, dy) / w
+                if d < best:
+                    best, peak = d, pk
+            if best < 0.95:
+                lvl = peak
+            elif best < 1.85:
+                lvl = 2
+            elif best < 2.95:
+                lvl = 1
+            else:
+                lvl = 0
+            idx[y, x] = lvl
+    return render_levels(despeckle(idx, passes=1), GLOWSTONE_AUTHOR)
+
+
 def build_blocks():
     """Cleaned Vanilla-inspired block textures."""
     out = TEX / "block"
@@ -443,7 +493,7 @@ def build_blocks():
     # --- stone ---------------------------------------------------------- #
     # Authored, not re-quantised: near-uniform grey, three subtle steps and
     # zero isolated pixels (Phase 4, item 18).
-    save_img(authored_block(0x5701, STONE_AUTHOR, (0.34, 0.82), cells=4),
+    save_img(authored_block(0x5701, STONE_AUTHOR, (0.38, 0.78), cells=3, octaves=1),
              STAGE / out / "stone.png")
     smooth = quantize_levels(load("textures/block/smooth_stone.png"),
                              [(120, 120, 120), (126, 126, 126), (132, 132, 132)])
@@ -467,7 +517,7 @@ def build_blocks():
                  STAGE / out / f"{name}.png")
 
     # --- deepslate family ----------------------------------------------- #
-    save_img(authored_block(0x3D5A, DEEPSLATE_AUTHOR, (0.32, 0.80), cells=5, octaves=2),
+    save_img(authored_block(0x3D5A, DEEPSLATE_AUTHOR, (0.40, 0.80), cells=3, octaves=1),
              STAGE / out / "deepslate.png")
     for name, lv in (
         ("cobbled_deepslate", DEEPSLATE_BRICK_LEVELS),
@@ -484,10 +534,11 @@ def build_blocks():
                      STAGE / out / f"{name}.png")
 
     # --- dirt ----------------------------------------------------------- #
-    dirt_idx = despeckle(level_index(noise16(0xD127, 4, 2), (0.24, 0.74, 0.93)))
+    dirt_idx = despeckle(level_index(noise16(0xD127, 3, 1), (0.36, 0.76)))
     dirt_img = render_levels(dirt_idx, DIRT_AUTHOR)
     save_img(dirt_img, STAGE / out / "dirt.png")
-    save_img(quantize_levels(load("textures/block/coarse_dirt.png"), DIRT_LEVELS),
+    save_img(quantize_levels(load("textures/block/coarse_dirt.png"),
+                             [(104, 74, 52), (114, 82, 58), (124, 90, 64), (134, 99, 71)]),
              STAGE / out / "coarse_dirt.png")
 
     # --- grass block ----------------------------------------------------- #
@@ -511,20 +562,9 @@ def build_blocks():
     save_img(Image.fromarray(overlay, "RGBA"), STAGE / out / "grass_block_side_overlay.png")
 
     # --- glowstone: authored ice-blue, four luminous steps ---------------- #
-    glow = despeckle(majority_smooth(
-        level_index(noise16(0x9107, 5, 2), (0.20, 0.46, 0.88)), 1), passes=2)
-    save_img(render_levels(glow, GLOWSTONE_AUTHOR), STAGE / out / "glowstone.png")
+    save_img(build_glowstone_texture(), STAGE / out / "glowstone.png")
 
-    # --- obsidian: very dark violet base + three distinct ice-blue steps --- #
-    # Vanilla's luminance falls into five natural bands; the two darkest stay
-    # violet, the three lighter ones become ice blue (Phase 4, item 5).
-    a = np.array(load("textures/block/obsidian.png")).astype(np.float32)
-    lum = a[..., :3].mean(-1)
-    idx = np.zeros(lum.shape, np.int16)
-    for cut in (2.0, 10.0, 32.0, 48.0):
-        idx += (lum >= cut).astype(np.int16)
-    save_img(render_levels(despeckle(idx, passes=2), OBSIDIAN_AUTHOR, alpha=a[..., 3]),
-             STAGE / out / "obsidian.png")
+    # --- obsidian: rolled back to the v3 file (see stage()) --------------- #
 
     # --- bedrock: dark grey + navy details ------------------------------ #
     a = np.array(load("textures/block/bedrock.png")).astype(np.float32)
@@ -615,6 +655,73 @@ NETHERITE_ITEMS = [
 ]
 
 
+
+# --------------------------------------------------------------------------- #
+# Enchanted golden apple (includes the J7YX signature crystal)
+# --------------------------------------------------------------------------- #
+# Richer six-step gold so the apple reads as "more valuable" than the plain one,
+# a few deliberate ice-blue accents, the bright outer effect around the whole
+# silhouette (recoloured from ice blue to turquoise, which sits between the gold
+# body and the icy pack palette) and -- bottom right -- the J7YX signature: a
+# four-pointed ice crystal.  That motif is intentional and stays exclusive to
+# this item.
+# The apple's own eight Vanilla tones, darkest -> brightest.  Keeping them makes
+# the enchanted apple stay as vivid as the plain one; the stepping only removes
+# noise and gives clean, deliberate shading bands.
+GOLD8 = [(84, 18, 9), (117, 40, 2), (178, 100, 17), (219, 162, 19),
+         (236, 203, 69), (234, 238, 87), (246, 248, 146), (254, 255, 230)]
+SIGNATURE_TIPS = (238, 246, 253)      # silver-white
+SIGNATURE_ICE = (86, 198, 238)        # ice-blue core
+SIGNATURE_ARM = (168, 226, 246)
+RIM_TOP = (58, 226, 206)              # turquoise, lit side
+RIM_BOTTOM = (16, 150, 138)           # turquoise, shaded side
+SIGNATURE_CELLS = [(11, 10, "tip"), (10, 11, "arm"), (11, 11, "core"),
+                   (12, 11, "arm"), (11, 12, "tip")]
+ICE_ACCENTS = [(3, 11), (4, 12), (6, 13)]   # lower-left edge, subtle
+
+
+def build_enchanted_apple():
+    src = load("textures/item/golden_apple.png").convert("RGBA")
+    alpha = np.array(src.getchannel("A"))
+    solid = alpha > 0
+
+    # body: the v4 gold ramp (which was liked), plus one extra bright step so the
+    # apple carries more detail than before
+    arr = np.array(stepped_palette(
+        src, GOLD8, (0.08, 0.22, 0.40, 0.58, 0.74, 0.87, 0.95),
+        median=3)).astype(np.int16)
+    src_lum = np.array(src.convert("L")).astype(np.float32)
+    silver = solid & (src_lum >= np.quantile(src_lum[solid], 0.975))
+    arr[silver, :3] = (216, 226, 238)                   # silver top core
+
+    # deliberate ice-blue accents on the lower-left edge
+    for x, y in ICE_ACCENTS:
+        if solid[y, x]:
+            arr[y, x, :3] = (150, 216, 244)
+
+    # J7YX signature crystal, bottom right
+    for x, y, kind in SIGNATURE_CELLS:
+        if solid[y, x]:
+            arr[y, x, :3] = SIGNATURE_TIPS if kind == "tip" else (
+                SIGNATURE_ICE if kind == "core" else SIGNATURE_ARM)
+
+    # outer effect: a 1 px aura just OUTSIDE the silhouette, so the apple keeps
+    # its own dark outline and the aura still frames the whole item
+    p = np.pad(solid, 1, mode="constant", constant_values=False)
+    around = np.zeros_like(solid)
+    for dy, dx in ((0, 1), (2, 1), (1, 0), (1, 2)):
+        around |= p[dy:dy + 16, dx:dx + 16]
+    halo = around & ~solid
+    ys = np.arange(16, dtype=np.float32)[:, None].repeat(16, axis=1)
+    t = np.clip(ys / 15.0, 0, 1)[..., None]
+    rim = (np.array(RIM_TOP, dtype=np.float32)[None, None, :] * (1 - t)
+           + np.array(RIM_BOTTOM, dtype=np.float32)[None, None, :] * t)
+    out = np.dstack([arr[..., :3], alpha[..., None].astype(np.int16)])
+    out[halo, :3] = np.clip(rim[halo], 0, 255).astype(np.int16)
+    out[halo, 3] = 255
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), "RGBA")
+
+
 def build_weapons_and_items():
     out = TEX / "item"
 
@@ -629,19 +736,10 @@ def build_weapons_and_items():
             img = unsharp_rgba(img, radius=1.0, percent=90, threshold=1)
             save_img(img, STAGE / out / f"{tier}_{kind}.png")
 
-    # --- netherite set: one cohesive, clearly stepped cold-metal ramp ----- #
-    for name in NETHERITE_ITEMS:
-        rel = f"textures/item/netherite_{name}.png"
-        if not (VANILLA / rel).exists():
-            continue
-        save_img(stepped_palette(load(rel), NETHERITE_PALETTE,
-                                 (0.28, 0.50, 0.68, 0.82, 0.93)),
-                 STAGE / out / f"netherite_{name}.png")
-
-    # --- mace: same silhouette, cleaner steps, cooler highlights ---------- #
-    mace = load("textures/item/mace.png")
-    save_img(stepped_palette(mace, MACE_PALETTE, (0.18, 0.38, 0.58, 0.76, 0.91)),
-             STAGE / out / "mace.png")
+    # --- netherite set + mace: rolled back to v3 (see stage()) ------------- #
+    # The five v3 netherite tools return byte-for-byte; the eleven extra
+    # netherite files v4 introduced are not written any more, so those items
+    # fall back to Vanilla exactly as they were before v4.
 
     # --- elytra: white base, very light silver, a hint of ice blue -------- #
     for name in ("elytra", "elytra_broken"):
@@ -674,29 +772,10 @@ def build_weapons_and_items():
     xp = cool_metals(xp, amount=0.18, lum_min=150, sat_max=0.30)
     save_img(xp, STAGE / out / "experience_bottle.png")
 
-    # --- enchanted golden apple: gold body, silver core, ice-blue rim ----- #
-    # Vanilla ships no separate texture for it (the model reuses
-    # golden_apple), so the model is overridden below to point at this file.
-    ega = load("textures/item/golden_apple.png")
-    ega_arr = np.array(ega.convert("RGBA"))
-    alpha = ega_arr[..., 3]
-    ega = stepped_palette(ega, [(104, 68, 20), (150, 102, 28),
-                                (196, 146, 44), (230, 190, 92)],
-                          (0.16, 0.44, 0.76), median=3)
-    arr = np.array(ega).astype(np.int16)
-    lum = arr[..., :3].mean(-1)
-    silver = (alpha > 0) & (lum >= 226)                 # brightest -> silver
-    arr[silver, :3] = (208, 218, 232)
-    edge = np.zeros_like(alpha, bool)                   # 1 px ice-blue rim
-    solid = alpha > 0
-    nb_empty = np.zeros_like(solid)
-    p = np.pad(solid, 1, mode="constant", constant_values=False)
-    for dy, dx in ((0, 1), (2, 1), (1, 0), (1, 2)):
-        nb_empty |= ~p[dy:dy + 16, dx:dx + 16]
-    edge = solid & nb_empty
-    arr[edge, :3] = (118, 196, 236)
-    save_img(Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGBA"),
-             STAGE / out / "enchanted_golden_apple.png")
+    # --- enchanted golden apple ------------------------------------------- #
+    # Vanilla ships no separate texture for it (the model reuses golden_apple),
+    # so this file plus a model override is what makes the two apples different.
+    save_img(build_enchanted_apple(), STAGE / out / "enchanted_golden_apple.png")
     save_bytes(json.dumps({
         "parent": "minecraft:item/generated",
         "textures": {"layer0": "minecraft:item/enchanted_golden_apple"},
@@ -711,10 +790,7 @@ def build_weapons_and_items():
     save_img(Image.fromarray(ea.astype(np.uint8), "RGBA"),
              STAGE / out / "ender_pearl.png")
 
-    # --- wind charge: crisp ice-blue steps ------------------------------ #
-    save_img(stepped_palette(load("textures/item/wind_charge.png"),
-                             WIND_PALETTE, (0.14, 0.36, 0.60, 0.84)),
-             STAGE / out / "wind_charge.png")
+    # --- wind charge: rolled back to the v3 file (see stage()) ----------- #
 
 
 # --------------------------------------------------------------------------- #
@@ -971,91 +1047,70 @@ RA_STONE = [(18, 18, 26), (30, 30, 42), (44, 44, 58), (58, 58, 74), (72, 72, 90)
 RA_ICE = [(9, 51, 83), (41, 91, 126), (58, 144, 196), (84, 183, 236),
           (121, 223, 249), (154, 242, 253)]
 RA_GLYPH = {".": RA_STONE[0], ",": RA_STONE[1], "-": RA_STONE[2],
-            "#": RA_STONE[4], "+": RA_STONE[3]}
-
-# Frame / panel layout, no ice yet.  Ice is added by ra_side_art()/ra_bottom_art().
-RA_FRAME_ART = [
-    "################",
-    "#--------------,",
-    "#-.............,",
-    "#-.............,",
-    "#-.............,",
-    "#-.............,",
-    "#-.............,",
-    "#-.............,",
-    "#-.............,",
-    "#-.............,",
-    "#-.............,",
-    "#-.............,",
-    "#-.............,",
-    "#-.............,",
-    "#--------------,",
-    ",,,,,,,,,,,,,,,,",
-]
-# Side face: bevel frame, recessed panel, glowing diamond core in the upper
-# middle (image-7 layout).  The crack web in the lower third is added below.
-RA_SIDE_FACE = [
-    "################",
-    "#--------------,",
-    "#-.....11......,",
-    "#-....1221.....,",
-    "#-...122221....,",
-    "#-...122221....,",
-    "#-....1221.....,",
-    "#-.....11......,",
-    "#-.............,",
-    "#-.............,",
-    "#-.............,",
-    "#-.............,",
-    "#-.............,",
-    "#-.............,",
-    "#--------------,",
-    ",,,,,,,,,,,,,,,,",
-]
+            "#": RA_STONE[3], "+": RA_STONE[4]}
 
 
-_RA_DIRS = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)]
+def _mirror8(half_rows):
+    """Build a fully mirror-symmetric 16-wide grid from eight-column halves.
 
-
-def _ra_crack_web(seed, y0, y1, count, length=(5, 10)):
-    """Deterministic zig-zag ice cracks confined to rows y0..y1 of the panel.
-
-    Each crack keeps its heading with ~55 % momentum and turns by 45 degrees
-    otherwise, which reads like real fracturing instead of a drift pattern.
+    Authoring only the left half guarantees the result is symmetric to the
+    pixel -- that is the core of the Phase-5 anchor rework: no random cracks,
+    no face-like shapes, every vein is a deliberate mirrored stroke.
     """
-    rng = np.random.default_rng(seed)
-    rows = [list(r) for r in RA_FRAME_ART]
-    for _ in range(count):
-        x = rng.uniform(2.5, 13.5)
-        y = rng.uniform(y0, y1)
-        d = int(rng.integers(0, 8))
-        for step in range(int(rng.integers(length[0], length[1]))):
-            xi, yi = int(round(x)), int(round(y))
-            if 2 <= xi <= 13 and y0 - 0.6 <= yi <= y1 + 0.6 and rows[yi][xi] in ".,":
-                rows[yi][xi] = "2" if step == 0 else "1"
-            if rng.random() < 0.45:
-                d = (d + int(rng.choice([-1, 1]))) % 8
-            x += _RA_DIRS[d][0]
-            y += _RA_DIRS[d][1]
-            if not (2 <= x <= 13 and y0 - 0.5 <= y <= y1 + 0.5):
-                break
-    return ["".join(r) for r in rows]
+    out = []
+    for row in half_rows:
+        assert len(row) == 8, (len(row), row)
+        out.append(row + row[::-1])
+    return out
 
 
-def _ra_merge(face, web):
-    rows = [list(r) for r in face]
-    for y, row in enumerate(web):
-        for x, ch in enumerate(row):
-            if ch in "12" and rows[y][x] in ".,":
-                rows[y][x] = ch
-    return ["".join(r) for r in rows]
+# Side face: framed dark panel, an energy window in the upper middle (the
+# anchor's own motif) and symmetric fracture dashes below.  Digits are ice-ramp
+# indices, so the five charge states are the *same* grid with the index shifted.
+# Deliberately nothing that converges on a centre line -- mirrored, converging
+# strokes read as a figure, which is exactly what the previous version got
+# wrong.
+RA_SIDE_HALF = [
+    "########",   # 0  outer frame
+    "#-------",   # 1
+    "#-11.111",   # 2  corner bracket + energy window top edge
+    "#-1..122",   # 3
+    "#-...123",   # 4  brightest core
+    "#-...122",   # 5
+    "#-...111",   # 6  window bottom edge
+    "#-......",   # 7
+    "#-......",   # 8
+    "#-......",   # 9
+    "#-......",   # 10
+    "#-......",   # 11
+    "#-1.....",   # 12
+    "#-11....",   # 13
+    "#-------",   # 14
+    "########",   # 15
+]
 
+# Underside: four-fold symmetric frost web -- dashes only, no centre spine.
+RA_BOTTOM_HALF = [
+    "########",
+    "#-------",
+    "#-11....",
+    "#-1.....",
+    "#-......",
+    "#-.....1",
+    "#-....1.",
+    "#-...1..",
+    "#-....1.",
+    "#-.....1",
+    "#-1.....",
+    "#-......",
+    "#-1.....",
+    "#-11....",
+    "#-------",
+    "########",
+]
 
-RA_SIDE_ART = _ra_merge(
-    RA_SIDE_FACE,
-    _ra_crack_web(0xA17, 8.8, 13.4, 13),
-)
-RA_BOTTOM_ART = _ra_crack_web(0xB42, 2.4, 13.4, 22, (4, 9))
+RA_SIDE_ART = _mirror8(RA_SIDE_HALF)
+RA_BOTTOM_ART = _mirror8(RA_BOTTOM_HALF)
 
 
 def _ra_assert(art):
@@ -1109,7 +1164,7 @@ def build_respawn_anchor():
     # five charge levels: one index map, shifted -> no hue drift between states
     for charge, shift in enumerate((0, 1, 2, 3, 4)):
         save_img(ra_render(RA_SIDE_ART, shift), out / f"respawn_anchor_side{charge}.png")
-    save_img(ra_render(RA_BOTTOM_ART, 0), out / "respawn_anchor_bottom.png")
+    save_img(ra_render(RA_BOTTOM_ART, 1), out / "respawn_anchor_bottom.png")
 
     # top: bright blue plate, concentric rings, gentle 32-frame pulse
     frames = []
@@ -1246,7 +1301,9 @@ def stage():
     for src in sorted((VANILLA / "textures/gui/container").rglob("*.png")):
         dst = STAGE / TEX / src.relative_to(VANILLA / "textures")
         if src.name == "inventory.png":
-            save_img(build_inventory(), dst)
+            # Phase 5: the v4 logo re-spacing was rejected -> v3 sheet verbatim
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(RESTORE / "inventory.png", dst)
         else:
             save_img(remap_greys(Image.open(src)), dst)
 
@@ -1272,6 +1329,11 @@ def stage():
         save_img(transparent_button(VANILLA / "textures/gui/sprites/recipe_book" / name),
                  STAGE / TEX / "gui/sprites/recipe_book" / name)
     save_remap(VANILLA / "textures/gui/recipe_book.png", STAGE / TEX / "gui/recipe_book.png")
+
+    for src_name, rel in RESTORED_V3.items():
+        dst = STAGE / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(RESTORE / src_name, dst)
 
     title_dst = STAGE / TEX / "gui/title/background/panorama_overlay.png"
     title_dst.parent.mkdir(parents=True, exist_ok=True)
@@ -1420,7 +1482,9 @@ def previews():
     p4_items += ["mace", "elytra", "elytra_broken", "wind_charge",
                  "ender_pearl", "golden_apple", "enchanted_golden_apple"]
     sheet([(n, Image.open(STAGE / TEX / "item" / f"{n}.png").convert("RGBA"))
-           for n in p4_items], cell=64, cols=8, scale=3).save(PREVIEW / "items_phase4.png")
+           for n in p4_items
+           if (STAGE / TEX / "item" / f"{n}.png").exists()],
+          cell=64, cols=8, scale=3).save(PREVIEW / "items_phase4.png")
 
     # glint comparison is generated from the pack file itself
     g = Image.open(STAGE / TEX / "misc/enchanted_glint_armor.png").convert("RGB")

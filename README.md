@@ -7,7 +7,7 @@ Made by **PARZ1WAL**.
 
 | File | Description |
 |---|---|
-| `J7YX_100_Follower_Pack_1.21.11.zip` | Installable resource pack (**292 files**, ~1.5 MiB) — drop into `.minecraft/resourcepacks/`, do not unzip |
+| `J7YX_100_Follower_Pack_1.21.11.zip` | Installable resource pack (**281 files**, ~1.5 MiB) — drop into `.minecraft/resourcepacks/`, do not unzip |
 | `IMPLEMENTATION_PLAN.md` | Technical spec: colour system, feature details, verification, the pack/OptiFine/mod split |
 | `build_pack.py` | Deterministic generator — rebuilds every asset from the Vanilla 1.21.11 assets |
 | `preview_inventory.png` | Rendered preview of the finished inventory + Totem |
@@ -15,6 +15,9 @@ Made by **PARZ1WAL**.
 | `preview_anchor.png` | Respawn anchor — all five charge states, underside, unlit top and four frames of the animated top |
 | `preview_blocks_p4.png` | The reworked blocks, each tiled 2×2 so the tiling seams are visible |
 | `preview_items_p4.png` | Netherite set, mace, elytra, wind charge, ender pearl, both golden apples |
+| `preview_apples.png` | Golden apple vs. enchanted golden apple (turquoise aura + J7YX signature crystal) |
+| `backup/J7YX_100_Follower_Pack_1.21.11_v4.zip` | Backup of the previous version (also in git history, `2139ad8`) |
+| `restore/v3/` | The exact v3 files that v5 rolls back to, kept so the build stays reproducible |
 
 ## Contents
 
@@ -30,18 +33,20 @@ items *and* armour (re-authored: ~2.4× the bright coverage of v3, denser textur
 armour glint so it reads on worn armour in third person), blue-eyed Totem of Undying
 (exactly 8 pixels).
 
-**World** — authored (not re-quantised) stone, deepslate, dirt and grass block,
-custom **ice-blue glowstone**, custom **respawn anchor** built from the supplied
-reference (7 faces + 32-frame animated top), obsidian in a violet-black base with
-three clearly distinct ice-blue steps, cleaned cobblestone/stone-brick families,
-bedrock with navy details, glass with transparency intact, cleaner cobweb, icy End
-Crystal entity (held icon untouched).
+**World** — clean near-uniform stone, a calm dark deepslate (fine steps, no
+patches), a calmer dirt and a grass block with a clean green→brown edge, a
+structured **ice-blue glowstone** (four fixed steps on a wrapping lump lattice),
+a **strictly mirror-symmetric custom respawn anchor** (7 faces + 32-frame animated
+top, five charge states that only ever get brighter), obsidian rolled back to the
+previous version, cleaned cobblestone/stone-brick families, bedrock with navy
+details, glass with transparency intact, cleaner cobweb, icy End Crystal entity
+(held icon untouched).
 
-**Items** — full-length Vanilla swords and tools with subtle polish, the **complete
-netherite set (16 models)** on one cohesive cold-metal ramp, mace, trident, golden
-apple, **custom enchanted golden apple** (own texture + model override), icy XP
-bottle, brighter ender pearl, crisp ice-blue wind charge, **elytra** in white/silver/
-ice (item, broken item and the entity wing texture).
+**Items** — full-length Vanilla swords and tools with subtle polish, netherite /
+mace / wind charge rolled back to the previous versions, trident, golden apple,
+**custom enchanted golden apple** (own texture + model override, turquoise outer
+aura and the **J7YX signature ice crystal**), icy XP bottle, brighter ender pearl,
+**elytra** in white/silver/ice (item, broken item and the entity wing texture).
 
 **Atmosphere** — the uploaded title artwork used **byte-for-byte** as the title
 background, reduced explosion particles, toned hit/crit particles.
