@@ -186,7 +186,8 @@ def force_hue(img, target_deg, sat_min=0.12, sat_scale=0.85):
 def quantize_levels(img, levels, median=3, alpha_from=None):
     """Median-filter then snap every pixel to the nearest given colour."""
     src = img.convert("RGBA")
-    med = src.convert("RGB").filter(ImageFilter.MedianFilter(median))
+    med = src.convert("RGB") if not median else \
+        src.convert("RGB").filter(ImageFilter.MedianFilter(median))
     arr = np.array(med).astype(np.float32)
     lv = np.array(levels, dtype=np.float32)
     d = ((arr[..., None, :] - lv[None, None, :, :]) ** 2).sum(-1)
@@ -215,10 +216,98 @@ def scale_alpha(img, factor):
 
 
 # --------------------------------------------------------------------------- #
+# Authored block textures (Phase 4)
+# --------------------------------------------------------------------------- #
+# The v1-v3 blocks were re-quantised Vanilla textures. That keeps Vanilla's
+# pixel noise, which is exactly what Phase 4 asks to remove. These helpers
+# produce *authored* 16x16 tiles instead: a periodic value-noise field is
+# quantised into a small, fixed palette and then de-speckled, so every pixel
+# belongs to a patch (no isolated noise pixels) and the tile repeats cleanly.
+def _periodic_field(size, cells, rng):
+    """Bilinear value noise on a `cells` lattice that wraps in both axes."""
+    lat = rng.random((cells, cells)).astype(np.float32)
+    t = np.arange(size, dtype=np.float32) * cells / size
+    i0 = np.floor(t).astype(int) % cells
+    i1 = (i0 + 1) % cells
+    f = t - np.floor(t)
+    f = f * f * (3 - 2 * f)                      # smoothstep
+    fy = f[:, None]
+    fx = f[None, :]
+    a = lat[i0][:, i0]
+    b = lat[i0][:, i1]
+    c = lat[i1][:, i0]
+    d = lat[i1][:, i1]
+    top = a * (1 - fx) + b * fx
+    bot = c * (1 - fx) + d * fx
+    return top * (1 - fy) + bot * fy
+
+
+def noise16(seed, cells, octaves=2, persistence=0.42):
+    rng = np.random.default_rng(seed)
+    acc = np.zeros((16, 16), np.float32)
+    amp, norm = 1.0, 0.0
+    for i in range(octaves):
+        acc += amp * _periodic_field(16, cells * (2 ** i), rng)
+        norm += amp
+        amp *= persistence
+    acc /= norm
+    return (acc - acc.min()) / max(float(acc.max() - acc.min()), 1e-6)
+
+
+def despeckle(idx, passes=2):
+    """Replace pixels that have no orthogonal neighbour of their own level.
+
+    This is what guarantees 'no random pixels': a lone level change is folded
+    into its surroundings, while real patch edges (>= 2 px wide) survive.
+    """
+    idx = idx.copy()
+    for _ in range(passes):
+        p = np.pad(idx, 1, mode="wrap")
+        nb = np.stack([p[0:16, 1:17], p[2:18, 1:17], p[1:17, 0:16], p[1:17, 2:18]])
+        lonely = (nb == idx[None]).sum(0) == 0
+        if lonely.any():
+            med = np.median(nb, axis=0)
+            idx = np.where(lonely, med.astype(idx.dtype), idx)
+    return idx
+
+
+def majority_smooth(idx, passes=1):
+    """3x3 median filter on the level map -- turns speckle into solid patches."""
+    for _ in range(passes):
+        p = np.pad(idx, 1, mode="wrap")
+        win = np.stack([p[y:y + 16, x:x + 16]
+                        for y in range(3) for x in range(3)])
+        idx = np.median(win, axis=0).astype(idx.dtype)
+    return idx
+
+
+def level_index(field, cuts):
+    """Map a 0..1 field to 0..len(cuts) using explicit quantile cuts."""
+    idx = np.zeros(field.shape, np.int16)
+    for cut in cuts:
+        idx += (field >= np.quantile(field, cut)).astype(np.int16)
+    return idx
+
+
+def render_levels(idx, palette, alpha=None):
+    arr = np.array(palette, dtype=np.uint8)[np.clip(idx, 0, len(palette) - 1)]
+    a = np.full(idx.shape + (1,), 255, np.uint8) if alpha is None else \
+        np.clip(np.asarray(alpha), 0, 255).astype(np.uint8)[..., None]
+    return Image.fromarray(np.concatenate([arr, a], axis=-1), "RGBA")
+
+
+def authored_block(seed, palette, cuts, cells=4, octaves=2):
+    field = noise16(seed, cells, octaves)
+    idx = despeckle(level_index(field, cuts))
+    return render_levels(idx, palette)
+
+
+# --------------------------------------------------------------------------- #
 # A7YZ logo (quality pass)
 # --------------------------------------------------------------------------- #
-LOGO_SIZE = (68, 21)     # native GUI px -- up from 59x18 for readability
-LOGO_POS = (100, 59)     # left, top   (centred under the crafting grid)
+LOGO_SIZE = (72, 21)     # Phase 4: wider so the letters get real gaps
+LOGO_POS = (98, 59)      # keeps the A7YZ block centred, right edge still inside
+LOGO_LETTER_GAP = 8      # extra gap between glyphs at source resolution
 
 
 def extract_logo(target_w=LOGO_SIZE[0], target_h=LOGO_SIZE[1]):
@@ -228,6 +317,11 @@ def extract_logo(target_w=LOGO_SIZE[0], target_h=LOGO_SIZE[1]):
     of fully transparent pixels into the edges and produces dirty fringes.
     v2 premultiplies first, resizes each channel, unpremultiplies, then
     sharpens -- no fringing, much cleaner letterforms.
+
+    Phase 4: the four glyphs are now cut apart at the three column minima of
+    the alpha profile and re-assembled with LOGO_LETTER_GAP extra pixels
+    between them (wider canvas, same glyph size) -> the letter spacing grows
+    while design, style and colours stay untouched.
     """
     im4 = Image.open(UPLOADS / "image-4.png").convert("RGB")
     crop = im4.crop((700, 270, 1002, 372))          # lettering only
@@ -250,6 +344,24 @@ def extract_logo(target_w=LOGO_SIZE[0], target_h=LOGO_SIZE[1]):
     bbox = logo.getchannel("A").getbbox()
     if bbox:
         logo = logo.crop(bbox)
+
+    # --- cut the glyphs apart at the three profile minima ----------------- #
+    prof = np.array(logo.getchannel("A")).astype(np.float64).sum(0)
+    w = logo.width
+    cuts = []
+    for lo, hi in ((0.36, 0.46), (0.56, 0.66), (0.80, 0.88)):
+        a, b = int(w * lo), int(w * hi)
+        cuts.append(a + int(np.argmin(prof[a:b])))
+    bounds = [0] + cuts + [w]
+    pieces = [logo.crop((bounds[k], 0, bounds[k + 1], logo.height))
+              for k in range(len(bounds) - 1)]
+    total = sum(p.width for p in pieces) + LOGO_LETTER_GAP * (len(pieces) - 1)
+    spaced = Image.new("RGBA", (total, logo.height), (0, 0, 0, 0))
+    x = 0
+    for p in pieces:
+        spaced.alpha_composite(p, (x, 0))
+        x += p.width + LOGO_LETTER_GAP
+    logo = spaced
 
     logo = resize_premult(logo, (target_w, target_h))
 
@@ -303,11 +415,25 @@ def build_totem():
 # Blocks
 # --------------------------------------------------------------------------- #
 STONE_LEVELS = [(117, 117, 117), (127, 127, 127), (138, 138, 138)]
-STONE_BRICK_LEVELS = [(104, 104, 104), (118, 118, 118), (131, 131, 131), (144, 144, 144)]
+STONE_BRICK_LEVELS = [(106, 106, 106), (118, 118, 118), (130, 130, 130), (141, 141, 141)]
 COBBLE_LEVELS = [(96, 96, 96), (109, 109, 109), (123, 123, 123), (138, 138, 138), (154, 154, 154)]
 DEEPSLATE_LEVELS = [(46, 46, 52), (58, 58, 65), (72, 72, 80)]
 DEEPSLATE_BRICK_LEVELS = [(44, 44, 50), (56, 56, 63), (68, 68, 76), (80, 80, 90)]
 DIRT_LEVELS = [(86, 62, 45), (101, 73, 52), (116, 84, 60), (130, 95, 68), (145, 107, 77)]
+
+# Phase 4 authored palettes (all centred on the Vanilla block's own average so
+# the rest of each block family still matches).
+STONE_AUTHOR = [(114, 114, 114), (124, 124, 124), (134, 134, 134)]
+DEEPSLATE_AUTHOR = [(48, 48, 54), (57, 57, 64), (67, 67, 75)]
+DIRT_AUTHOR = [(99, 69, 48), (114, 82, 58), (128, 94, 67), (143, 105, 76)]
+GRASS_TOP_AUTHOR = [(133, 133, 133), (144, 144, 144), (156, 156, 156)]
+GRASS_SIDE_GREEN = [(103, 167, 61), (117, 181, 75), (130, 193, 87)]
+GRASS_OVERLAY_GREY = [(134, 134, 134), (144, 144, 144), (155, 155, 155)]
+GLOWSTONE_AUTHOR = [(46, 90, 126), (66, 130, 172), (100, 176, 212), (152, 210, 238)]
+OBSIDIAN_AUTHOR = [(12, 8, 20), (25, 17, 38), (31, 68, 95), (72, 152, 196), (104, 176, 216)]
+# Vanilla grass side: how many rows of each column are grass (also the shape of
+# grass_block_side_overlay, which must stay identical or the tint misaligns).
+GRASS_SIDE_DEPTH = [3, 2, 3, 3, 4, 1, 3, 2, 4, 3, 4, 3, 2, 3, 3, 2]
 
 
 def build_blocks():
@@ -315,10 +441,12 @@ def build_blocks():
     out = TEX / "block"
 
     # --- stone ---------------------------------------------------------- #
-    stone = quantize_levels(load("textures/block/stone.png"), STONE_LEVELS)
-    save_img(stone, STAGE / out / "stone.png")
+    # Authored, not re-quantised: near-uniform grey, three subtle steps and
+    # zero isolated pixels (Phase 4, item 18).
+    save_img(authored_block(0x5701, STONE_AUTHOR, (0.34, 0.82), cells=4),
+             STAGE / out / "stone.png")
     smooth = quantize_levels(load("textures/block/smooth_stone.png"),
-                             [(122, 122, 122), (127, 127, 127), (133, 133, 133)])
+                             [(120, 120, 120), (126, 126, 126), (132, 132, 132)])
     save_img(smooth, STAGE / out / "smooth_stone.png")
 
     # --- cobblestone + stone family ------------------------------------- #
@@ -339,7 +467,7 @@ def build_blocks():
                  STAGE / out / f"{name}.png")
 
     # --- deepslate family ----------------------------------------------- #
-    save_img(quantize_levels(load("textures/block/deepslate.png"), DEEPSLATE_LEVELS),
+    save_img(authored_block(0x3D5A, DEEPSLATE_AUTHOR, (0.32, 0.80), cells=5, octaves=2),
              STAGE / out / "deepslate.png")
     for name, lv in (
         ("cobbled_deepslate", DEEPSLATE_BRICK_LEVELS),
@@ -356,26 +484,46 @@ def build_blocks():
                      STAGE / out / f"{name}.png")
 
     # --- dirt ----------------------------------------------------------- #
-    save_img(quantize_levels(load("textures/block/dirt.png"), DIRT_LEVELS), STAGE / out / "dirt.png")
+    dirt_idx = despeckle(level_index(noise16(0xD127, 4, 2), (0.24, 0.74, 0.93)))
+    dirt_img = render_levels(dirt_idx, DIRT_AUTHOR)
+    save_img(dirt_img, STAGE / out / "dirt.png")
     save_img(quantize_levels(load("textures/block/coarse_dirt.png"), DIRT_LEVELS),
              STAGE / out / "coarse_dirt.png")
 
-    # --- obsidian: very dark + subtle icy highlights --------------------- #
+    # --- grass block ----------------------------------------------------- #
+    # grass_block_top  : greyscale (Vanilla tints it per biome) -> clean green
+    # grass_block_side : authored dirt + baked green fringe
+    # ..._side_overlay : same fringe shape in greyscale, tinted on top
+    save_img(authored_block(0x6A55, GRASS_TOP_AUTHOR, (0.30, 0.80), cells=3),
+             STAGE / out / "grass_block_top.png")
+
+    green_field = noise16(0x6A56, 3, 2)
+    gidx = despeckle(level_index(green_field, (0.42,)))
+    side = np.array(dirt_img).copy()
+    overlay = np.zeros((16, 16, 4), np.uint8)
+    for x, depth in enumerate(GRASS_SIDE_DEPTH):
+        for y in range(depth):
+            lvl = gidx[y, x] + 1            # 1..2: never the darkest step
+            side[y, x, :3] = GRASS_SIDE_GREEN[min(lvl, 2)]
+            grey = GRASS_OVERLAY_GREY[min(lvl, 2)]
+            overlay[y, x] = (grey[0], grey[1], grey[2], 255)
+    save_img(Image.fromarray(side, "RGBA"), STAGE / out / "grass_block_side.png")
+    save_img(Image.fromarray(overlay, "RGBA"), STAGE / out / "grass_block_side_overlay.png")
+
+    # --- glowstone: authored ice-blue, four luminous steps ---------------- #
+    glow = despeckle(majority_smooth(
+        level_index(noise16(0x9107, 5, 2), (0.20, 0.46, 0.88)), 1), passes=2)
+    save_img(render_levels(glow, GLOWSTONE_AUTHOR), STAGE / out / "glowstone.png")
+
+    # --- obsidian: very dark violet base + three distinct ice-blue steps --- #
+    # Vanilla's luminance falls into five natural bands; the two darkest stay
+    # violet, the three lighter ones become ice blue (Phase 4, item 5).
     a = np.array(load("textures/block/obsidian.png")).astype(np.float32)
     lum = a[..., :3].mean(-1)
-    lo, hi = np.percentile(lum, 25), np.percentile(lum, 99)
-    t = np.clip((lum - lo) / max(hi - lo, 1), 0, 1)
-    dark = np.array([8, 7, 14], dtype=np.float32)
-    mid = np.array([19, 18, 32], dtype=np.float32)
-    ice = np.array([58, 84, 116], dtype=np.float32)   # muted, not neon
-    # only the brightest few percent get any blue at all
-    blue = np.clip((t - 0.78) / 0.22, 0, 1)[..., None]
-    base = np.where(t[..., None] < 0.55,
-                    dark + (mid - dark) * (t[..., None] / 0.55),
-                    mid + (ice - mid) * ((t[..., None] - 0.55) / 0.45) * 0.55)
-    col = base * (1 - blue) + ice * blue
-    a[..., :3] = col
-    save_img(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA"),
+    idx = np.zeros(lum.shape, np.int16)
+    for cut in (2.0, 10.0, 32.0, 48.0):
+        idx += (lum >= cut).astype(np.int16)
+    save_img(render_levels(despeckle(idx, passes=2), OBSIDIAN_AUTHOR, alpha=a[..., 3]),
              STAGE / out / "obsidian.png")
 
     # --- bedrock: dark grey + navy details ------------------------------ #
@@ -419,6 +567,54 @@ TIERS = ["wooden", "stone", "copper", "iron", "golden", "diamond", "netherite"]
 KINDS = ["sword", "axe", "pickaxe", "shovel", "hoe"]
 
 
+def despeckle_masked(idx, mask, passes=2):
+    """Same idea as despeckle(), but for non-tiling item textures."""
+    idx = idx.copy()
+    for _ in range(passes):
+        p = np.pad(idx, 1, mode="edge")
+        nb = np.stack([p[0:-2, 1:-1], p[2:, 1:-1], p[1:-1, 0:-2], p[1:-1, 2:]])
+        lonely = ((nb == idx[None]).sum(0) == 0) & mask
+        if lonely.any():
+            med = np.median(nb, axis=0).astype(idx.dtype)
+            idx = np.where(lonely, med, idx)
+    return idx
+
+
+def stepped_palette(img, palette, cuts, median=3, despeckle_passes=2):
+    """Median-filter an item, then snap it onto a fixed, clearly stepped ramp.
+
+    This is what removes the pixel noise from the Vanilla metals (Phase 4,
+    items 6 and 10) while keeping the exact silhouette.
+    """
+    src = img.convert("RGBA")
+    med = src.convert("RGB") if not median else \
+        src.convert("RGB").filter(ImageFilter.MedianFilter(median))
+    arr = np.array(med).astype(np.float32)
+    alpha = np.array(src.getchannel("A"))
+    lum = 0.299 * arr[..., 0] + 0.587 * arr[..., 1] + 0.114 * arr[..., 2]
+    opaque = alpha > 0
+    idx = np.zeros(lum.shape, np.int16)
+    if opaque.any():
+        for cut in cuts:
+            idx += (lum >= np.quantile(lum[opaque], cut)).astype(np.int16)
+        idx = despeckle_masked(idx, opaque, passes=despeckle_passes)
+    return render_levels(idx, palette, alpha=alpha)
+
+
+NETHERITE_PALETTE = [(20, 19, 25), (31, 30, 39), (44, 44, 56),
+                     (60, 61, 74), (84, 87, 105), (124, 132, 156)]
+MACE_PALETTE = [(26, 26, 34), (40, 40, 52), (56, 58, 72),
+                (78, 82, 98), (108, 116, 138), (150, 160, 184)]
+ELYTRA_PALETTE = [(150, 168, 190), (190, 204, 218), (224, 234, 244), (250, 253, 255)]
+WIND_PALETTE = [(56, 96, 132), (84, 140, 180), (120, 180, 216),
+                (164, 214, 240), (214, 240, 252)]
+NETHERITE_ITEMS = [
+    "axe", "boots", "chestplate", "helmet", "hoe", "horse_armor", "ingot",
+    "leggings", "nautilus_armor", "pickaxe", "scrap", "shovel", "spear",
+    "spear_in_hand", "sword", "upgrade_smithing_template",
+]
+
+
 def build_weapons_and_items():
     out = TEX / "item"
 
@@ -433,11 +629,30 @@ def build_weapons_and_items():
             img = unsharp_rgba(img, radius=1.0, percent=90, threshold=1)
             save_img(img, STAGE / out / f"{tier}_{kind}.png")
 
-    # --- mace ----------------------------------------------------------- #
+    # --- netherite set: one cohesive, clearly stepped cold-metal ramp ----- #
+    for name in NETHERITE_ITEMS:
+        rel = f"textures/item/netherite_{name}.png"
+        if not (VANILLA / rel).exists():
+            continue
+        save_img(stepped_palette(load(rel), NETHERITE_PALETTE,
+                                 (0.28, 0.50, 0.68, 0.82, 0.93)),
+                 STAGE / out / f"netherite_{name}.png")
+
+    # --- mace: same silhouette, cleaner steps, cooler highlights ---------- #
     mace = load("textures/item/mace.png")
-    mace = cool_metals(mace, amount=0.14, lum_min=95)
-    mace = unsharp_rgba(mace, radius=1.0, percent=140, threshold=1)
-    save_img(mace, STAGE / out / "mace.png")
+    save_img(stepped_palette(mace, MACE_PALETTE, (0.18, 0.38, 0.58, 0.76, 0.91)),
+             STAGE / out / "mace.png")
+
+    # --- elytra: white base, very light silver, a hint of ice blue -------- #
+    for name in ("elytra", "elytra_broken"):
+        save_img(stepped_palette(load(f"textures/item/{name}.png"),
+                                 ELYTRA_PALETTE, (0.22, 0.55, 0.86), median=None),
+                 STAGE / out / f"{name}.png")
+    wings = VANILLA / "textures/entity/equipment/wings/elytra.png"
+    if wings.exists():
+        save_img(stepped_palette(load("textures/entity/equipment/wings/elytra.png"),
+                                 ELYTRA_PALETTE, (0.22, 0.55, 0.86), median=None),
+                 STAGE / TEX / "entity/equipment/wings/elytra.png")
 
     # --- trident: same silhouette, polished ----------------------------- #
     tri = load("textures/item/trident.png")
@@ -459,17 +674,47 @@ def build_weapons_and_items():
     xp = cool_metals(xp, amount=0.18, lum_min=150, sat_max=0.30)
     save_img(xp, STAGE / out / "experience_bottle.png")
 
-    # --- ender pearl: teal -> medium/light blue ------------------------- #
+    # --- enchanted golden apple: gold body, silver core, ice-blue rim ----- #
+    # Vanilla ships no separate texture for it (the model reuses
+    # golden_apple), so the model is overridden below to point at this file.
+    ega = load("textures/item/golden_apple.png")
+    ega_arr = np.array(ega.convert("RGBA"))
+    alpha = ega_arr[..., 3]
+    ega = stepped_palette(ega, [(104, 68, 20), (150, 102, 28),
+                                (196, 146, 44), (230, 190, 92)],
+                          (0.16, 0.44, 0.76), median=3)
+    arr = np.array(ega).astype(np.int16)
+    lum = arr[..., :3].mean(-1)
+    silver = (alpha > 0) & (lum >= 226)                 # brightest -> silver
+    arr[silver, :3] = (208, 218, 232)
+    edge = np.zeros_like(alpha, bool)                   # 1 px ice-blue rim
+    solid = alpha > 0
+    nb_empty = np.zeros_like(solid)
+    p = np.pad(solid, 1, mode="constant", constant_values=False)
+    for dy, dx in ((0, 1), (2, 1), (1, 0), (1, 2)):
+        nb_empty |= ~p[dy:dy + 16, dx:dx + 16]
+    edge = solid & nb_empty
+    arr[edge, :3] = (118, 196, 236)
+    save_img(Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGBA"),
+             STAGE / out / "enchanted_golden_apple.png")
+    save_bytes(json.dumps({
+        "parent": "minecraft:item/generated",
+        "textures": {"layer0": "minecraft:item/enchanted_golden_apple"},
+    }, indent=2).encode(), STAGE / MDL / "item/enchanted_golden_apple.json")
+
+    # --- ender pearl: unchanged design, slightly brighter ------------- #
     ep = load("textures/item/ender_pearl.png")
     ep = force_hue(ep, 208, sat_min=0.10, sat_scale=0.90)
     ep = cool_metals(ep, amount=0.12, lum_min=130, sat_max=0.32)
-    save_img(ep, STAGE / out / "ender_pearl.png")
+    ea = np.array(ep).astype(np.float32)
+    ea[..., :3] = np.clip(ea[..., :3] * 1.12, 0, 255)
+    save_img(Image.fromarray(ea.astype(np.uint8), "RGBA"),
+             STAGE / out / "ender_pearl.png")
 
-    # --- wind charge: white + subtle icy blue --------------------------- #
-    wc = load("textures/item/wind_charge.png")
-    wc = cool_metals(wc, amount=0.16, lum_min=110, sat_max=0.40)
-    wc = unsharp_rgba(wc, radius=1.0, percent=110, threshold=1)
-    save_img(wc, STAGE / out / "wind_charge.png")
+    # --- wind charge: crisp ice-blue steps ------------------------------ #
+    save_img(stepped_palette(load("textures/item/wind_charge.png"),
+                             WIND_PALETTE, (0.14, 0.36, 0.60, 0.84)),
+             STAGE / out / "wind_charge.png")
 
 
 # --------------------------------------------------------------------------- #
@@ -512,27 +757,32 @@ def build_end_crystal():
 # --------------------------------------------------------------------------- #
 # Enchantment glint (white + icy blue, additive)
 # --------------------------------------------------------------------------- #
-def build_glint(size=128, period=64.0):
+def build_glint(size=128, period=48.0):
+    """Additive ice-blue glint.
+
+    Phase 4 asks for a clearly stronger glint that is also readable on worn
+    armour in third person.  The armour glint uses this same texture family
+    (enchanted_glint_armor.png), so visibility is raised by *coverage* and
+    brightness rather than by stretching any single stripe: two diagonal
+    families with wide, bright cores plus a crossing shimmer.
+    """
     y, x = np.mgrid[0:size, 0:size].astype(np.float32)
 
     def bands(t):
-        d1 = np.abs(((t - 0.10 + 0.5) % 1.0) - 0.5)
-        d2 = np.abs(((t - 0.46 + 0.5) % 1.0) - 0.5)
-        return (np.clip(1 - d1 / 0.115, 0, 1) ** 2.4,
-                np.clip(1 - d2 / 0.062, 0, 1) ** 3.0)
+        d1 = np.abs(((t - 0.12 + 0.5) % 1.0) - 0.5)
+        d2 = np.abs(((t - 0.48 + 0.5) % 1.0) - 0.5)
+        return (np.clip(1 - d1 / 0.170, 0, 1) ** 2.0,
+                np.clip(1 - d2 / 0.085, 0, 1) ** 2.4)
 
     b1, b2 = bands(((x + y) % period) / period)
-    v = 0.92 * b1 + 0.62 * b2
-
-    # gentle orthogonal shimmer so the glint is not a single flat stripe set
-    o1, _ = bands(((x * 0.5 - y) % period) / period)
-    v = np.clip(v + 0.16 * o1, 0, 1)
+    p2 = period * 1.37
+    o1, o2 = bands(((x * 0.55 - y) % p2) / p2)
+    v = 1.00 * b1 + 0.85 * b2 + 0.42 * o1 + 0.26 * o2
 
     # additive-friendly: black where there is no glint
-    tint = np.array([0.76, 0.88, 1.0], dtype=np.float32)
-    rgb = (v[..., None] * tint) * 255.0
-    # a pure-white core on the strongest streaks
-    core = np.clip((v - 0.72) / 0.28, 0, 1)[..., None]
+    tint = np.array([0.80, 0.91, 1.0], dtype=np.float32)
+    rgb = np.clip(v, 0, 1)[..., None] * tint * 255.0
+    core = np.clip((v - 0.82) / 0.38, 0, 1)[..., None]
     rgb = rgb * (1 - core) + 255.0 * core
 
     out = np.dstack([np.clip(rgb, 0, 255), np.full_like(v, 255.0)])
@@ -540,9 +790,11 @@ def build_glint(size=128, period=64.0):
 
 
 def build_glint_files():
-    for name in ("enchanted_glint_item", "enchanted_glint_armor"):
+    # item glint: wide streaks.  armour glint: same look but a shorter period,
+    # i.e. more streaks across the small third-person armour UVs.
+    for name, period in (("enchanted_glint_item", 48.0), ("enchanted_glint_armor", 34.0)):
         rel = f"textures/misc/{name}.png"
-        save_img(build_glint(), STAGE / TEX / "misc" / f"{name}.png")
+        save_img(build_glint(period=period), STAGE / TEX / "misc" / f"{name}.png")
         copy_mcmeta(VANILLA / rel, STAGE / TEX / "misc" / f"{name}.png")
 
 
@@ -702,15 +954,184 @@ def build_particles():
 
 
 # --------------------------------------------------------------------------- #
-# Menu background (supersampled + sharpened)
+# Respawn anchor (authored from upload image-7)
 # --------------------------------------------------------------------------- #
-def build_menu_background(target=(1920, 1080)):
-    im = Image.open(UPLOADS / "image-2.png").convert("RGB")
-    big = im.resize((im.width * 2, im.height * 2), Image.Resampling.LANCZOS)
-    big = big.filter(ImageFilter.UnsharpMask(radius=3.0, percent=115, threshold=2))
-    out = big.resize(target, Image.Resampling.LANCZOS)
-    out = out.filter(ImageFilter.UnsharpMask(radius=1.5, percent=85, threshold=2))
-    return out
+# image-7 shows six 16x16 anchor faces rendered at ~178 px: four side faces with
+# a growing blue core, one bright blue top face and one crack-covered bottom
+# face.  Those tiles are soft (non-integer upscale, ~8 800 unique colours per
+# tile), so down-sampling them yields mush with the thin veins averaged away.
+# The palette and the design language are therefore taken from image-7 and the
+# textures are re-authored at a true 16x16:
+#   * colours are the measured image-7 clusters (see RA_ICE / RA_STONE below),
+#   * the anchor's base form from Vanilla is kept (outer bevel, recessed panel,
+#     glowing core in the upper middle, veins towards the bottom),
+#   * every state shares one index map that is simply shifted, so the five
+#     charge levels can never drift apart in hue.
+RA_STONE = [(18, 18, 26), (30, 30, 42), (44, 44, 58), (58, 58, 74), (72, 72, 90)]
+RA_ICE = [(9, 51, 83), (41, 91, 126), (58, 144, 196), (84, 183, 236),
+          (121, 223, 249), (154, 242, 253)]
+RA_GLYPH = {".": RA_STONE[0], ",": RA_STONE[1], "-": RA_STONE[2],
+            "#": RA_STONE[4], "+": RA_STONE[3]}
+
+# Frame / panel layout, no ice yet.  Ice is added by ra_side_art()/ra_bottom_art().
+RA_FRAME_ART = [
+    "################",
+    "#--------------,",
+    "#-.............,",
+    "#-.............,",
+    "#-.............,",
+    "#-.............,",
+    "#-.............,",
+    "#-.............,",
+    "#-.............,",
+    "#-.............,",
+    "#-.............,",
+    "#-.............,",
+    "#-.............,",
+    "#-.............,",
+    "#--------------,",
+    ",,,,,,,,,,,,,,,,",
+]
+# Side face: bevel frame, recessed panel, glowing diamond core in the upper
+# middle (image-7 layout).  The crack web in the lower third is added below.
+RA_SIDE_FACE = [
+    "################",
+    "#--------------,",
+    "#-.....11......,",
+    "#-....1221.....,",
+    "#-...122221....,",
+    "#-...122221....,",
+    "#-....1221.....,",
+    "#-.....11......,",
+    "#-.............,",
+    "#-.............,",
+    "#-.............,",
+    "#-.............,",
+    "#-.............,",
+    "#-.............,",
+    "#--------------,",
+    ",,,,,,,,,,,,,,,,",
+]
+
+
+_RA_DIRS = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)]
+
+
+def _ra_crack_web(seed, y0, y1, count, length=(5, 10)):
+    """Deterministic zig-zag ice cracks confined to rows y0..y1 of the panel.
+
+    Each crack keeps its heading with ~55 % momentum and turns by 45 degrees
+    otherwise, which reads like real fracturing instead of a drift pattern.
+    """
+    rng = np.random.default_rng(seed)
+    rows = [list(r) for r in RA_FRAME_ART]
+    for _ in range(count):
+        x = rng.uniform(2.5, 13.5)
+        y = rng.uniform(y0, y1)
+        d = int(rng.integers(0, 8))
+        for step in range(int(rng.integers(length[0], length[1]))):
+            xi, yi = int(round(x)), int(round(y))
+            if 2 <= xi <= 13 and y0 - 0.6 <= yi <= y1 + 0.6 and rows[yi][xi] in ".,":
+                rows[yi][xi] = "2" if step == 0 else "1"
+            if rng.random() < 0.45:
+                d = (d + int(rng.choice([-1, 1]))) % 8
+            x += _RA_DIRS[d][0]
+            y += _RA_DIRS[d][1]
+            if not (2 <= x <= 13 and y0 - 0.5 <= y <= y1 + 0.5):
+                break
+    return ["".join(r) for r in rows]
+
+
+def _ra_merge(face, web):
+    rows = [list(r) for r in face]
+    for y, row in enumerate(web):
+        for x, ch in enumerate(row):
+            if ch in "12" and rows[y][x] in ".,":
+                rows[y][x] = ch
+    return ["".join(r) for r in rows]
+
+
+RA_SIDE_ART = _ra_merge(
+    RA_SIDE_FACE,
+    _ra_crack_web(0xA17, 8.8, 13.4, 13),
+)
+RA_BOTTOM_ART = _ra_crack_web(0xB42, 2.4, 13.4, 22, (4, 9))
+
+
+def _ra_assert(art):
+    for row in art:
+        assert len(row) == 16, (len(row), row)
+
+
+def ra_render(art, shift=0):
+    """Render an art grid, shifting every ice index by `shift` (clamped)."""
+    _ra_assert(art)
+    img = np.zeros((16, 16, 4), np.uint8)
+    img[..., 3] = 255
+    for y, row in enumerate(art):
+        for x, ch in enumerate(row):
+            if ch.isdigit():
+                img[y, x, :3] = RA_ICE[min(int(ch) + shift, len(RA_ICE) - 1)]
+            else:
+                img[y, x, :3] = RA_GLYPH[ch]
+    return Image.fromarray(img, "RGBA")
+
+
+def _ra_ring_map():
+    """0 = outer field, 1 = inner ring, 2 = core (concentric squares)."""
+    ring = np.zeros((16, 16), np.int16)
+    for y in range(16):
+        for x in range(16):
+            r = max(abs(x - 7.5), abs(y - 7.5))
+            ring[y, x] = 2 if r <= 1.5 else 1 if r <= 3.0 else 0
+    return ring
+
+
+def _ra_top_face(levels):
+    ring = _ra_ring_map()
+    img = np.zeros((16, 16, 4), np.uint8)
+    img[..., 3] = 255
+    for y in range(16):
+        for x in range(16):
+            if y == 0 or x == 0:
+                img[y, x, :3] = RA_STONE[4]           # lit top/left bevel
+            elif y == 15 or x == 15:
+                img[y, x, :3] = RA_STONE[2]           # shaded bottom/right bevel
+            elif y == 1 or x == 1 or y == 14 or x == 14:
+                img[y, x, :3] = RA_STONE[1]
+            else:
+                img[y, x, :3] = RA_ICE[levels[ring[y, x]]]
+    return Image.fromarray(img, "RGBA")
+
+
+def build_respawn_anchor():
+    out = STAGE / TEX / "block"
+    # five charge levels: one index map, shifted -> no hue drift between states
+    for charge, shift in enumerate((0, 1, 2, 3, 4)):
+        save_img(ra_render(RA_SIDE_ART, shift), out / f"respawn_anchor_side{charge}.png")
+    save_img(ra_render(RA_BOTTOM_ART, 0), out / "respawn_anchor_bottom.png")
+
+    # top: bright blue plate, concentric rings, gentle 32-frame pulse
+    frames = []
+    for f in range(32):
+        pulse = np.sin(2 * np.pi * f / 32) > 0.35
+        frames.append(_ra_top_face([2, 3, 5] if pulse else [2, 3, 4]))
+    top = Image.new("RGBA", (16, 16 * len(frames)))
+    for i, fr in enumerate(frames):
+        top.paste(fr, (0, i * 16))
+    save_img(top, out / "respawn_anchor_top.png")
+    copy_mcmeta(VANILLA / "textures/block/respawn_anchor_top.png",
+                out / "respawn_anchor_top.png")
+    save_img(_ra_top_face([1, 1, 2]), out / "respawn_anchor_top_off.png")
+
+
+# --------------------------------------------------------------------------- #
+# Menu background -- Phase 4: upload image-6, used byte-for-byte
+# --------------------------------------------------------------------------- #
+# The opaque panorama_overlay.png replaces the rotating panorama, so the title
+# screen shows exactly the uploaded artwork.  No resize, no sharpening, no
+# regeneration: the file is copied as-is.
+TITLE_OVERLAY = "image-6.png"
 
 
 # --------------------------------------------------------------------------- #
@@ -787,17 +1208,10 @@ def build_custom_sky():
 # pack.mcmeta
 # --------------------------------------------------------------------------- #
 DESCRIPTION = [
-    # Kept to <=26 chars per line so nothing wraps in the pack list.
-    {"text": "J7YX 100 FOLLOWER PACK", "color": "#8FD6FF", "bold": True},
-    {"text": "\n"},
-    {"text": "Icy-blue Vanilla+ PvP", "color": "#C9DAE8"},
-    {"text": "\n"},
-    {"text": "1.21.11", "color": "#9FB6C9"},
-    {"text": "  \u00b7  ", "color": "#5B7488"},
-    {"text": "Low Fire / Glint", "color": "#7E97AC"},
-    {"text": "\n"},
+    # Phase 4: the old description text is gone; only the credit line remains,
+    # with its existing two-tone colouring and no added decoration.
     {"text": "Made by ", "color": "#AAAAAA"},
-    {"text": "PARZ1VAL", "color": "#FF55FF"},
+    {"text": "PARZ1WAL", "color": "#FF55FF"},
 ]
 
 
@@ -859,11 +1273,14 @@ def stage():
                  STAGE / TEX / "gui/sprites/recipe_book" / name)
     save_remap(VANILLA / "textures/gui/recipe_book.png", STAGE / TEX / "gui/recipe_book.png")
 
-    save_img(build_menu_background(), STAGE / TEX / "gui/title/background/panorama_overlay.png")
+    title_dst = STAGE / TEX / "gui/title/background/panorama_overlay.png"
+    title_dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(UPLOADS / TITLE_OVERLAY, title_dst)
 
     # ---- Totem + everything new ---------------------------------------- #
     save_img(build_totem(), STAGE / TEX / "item/totem_of_undying.png")
     build_blocks()
+    build_respawn_anchor()
     build_weapons_and_items()
     build_end_crystal()
     build_glint_files()
@@ -960,6 +1377,54 @@ def previews():
         if p.exists():
             parts.append((n, Image.open(p).convert("RGBA")))
     sheet(parts, cell=72, cols=8, scale=2).save(PREVIEW / "particles.png")
+
+    # ---- Phase 4 preview sheets ----------------------------------------- #
+    def tiled(name, times=2):
+        im = Image.open(STAGE / TEX / "block" / f"{name}.png").convert("RGBA")
+        t = Image.new("RGBA", (im.width * times, im.height * times))
+        for yy in range(times):
+            for xx in range(times):
+                t.alpha_composite(im, (xx * im.width, yy * im.height))
+        return t
+
+    # respawn anchor: all five side states + bottom + top_off + top frames
+    ra_names = [f"respawn_anchor_side{i}" for i in range(5)] + \
+               ["respawn_anchor_bottom", "respawn_anchor_top_off"]
+    cell = 128
+    ra = Image.new("RGBA", (len(ra_names) * (cell + 8) + 8, cell * 2 + 30),
+                   (26, 28, 34, 255))
+    for i, n in enumerate(ra_names):
+        im = Image.open(STAGE / TEX / "block" / f"{n}.png").convert("RGBA")
+        ra.alpha_composite(im.resize((cell, cell), Image.Resampling.NEAREST),
+                           (8 + i * (cell + 8), 8))
+    top = Image.open(STAGE / TEX / "block/respawn_anchor_top.png").convert("RGBA")
+    for i, f in enumerate((0, 8, 16, 24)):
+        im = top.crop((0, f * 16, 16, f * 16 + 16))
+        ra.alpha_composite(im.resize((cell, cell), Image.Resampling.NEAREST),
+                           (8 + i * (cell + 8), cell + 20))
+    ra.save(PREVIEW / "anchor.png")
+
+    # reworked blocks, each shown 2x2 so tiling seams are visible
+    bnames = ["stone", "deepslate", "dirt", "grass_block_side", "grass_block_top",
+              "obsidian", "glowstone"]
+    blocks = Image.new("RGBA", (len(bnames) * (cell + 8) + 8, cell + 16),
+                       (26, 28, 34, 255))
+    for i, n in enumerate(bnames):
+        blocks.alpha_composite(
+            tiled(n).resize((cell, cell), Image.Resampling.NEAREST),
+            (8 + i * (cell + 8), 8))
+    blocks.save(PREVIEW / "blocks_phase4.png")
+
+    # netherite set + the other reworked items
+    p4_items = [f"netherite_{n}" for n in NETHERITE_ITEMS]
+    p4_items += ["mace", "elytra", "elytra_broken", "wind_charge",
+                 "ender_pearl", "golden_apple", "enchanted_golden_apple"]
+    sheet([(n, Image.open(STAGE / TEX / "item" / f"{n}.png").convert("RGBA"))
+           for n in p4_items], cell=64, cols=8, scale=3).save(PREVIEW / "items_phase4.png")
+
+    # glint comparison is generated from the pack file itself
+    g = Image.open(STAGE / TEX / "misc/enchanted_glint_armor.png").convert("RGB")
+    g.resize((256, 256), Image.Resampling.NEAREST).save(PREVIEW / "glint_armor.png")
 
     # menu background
     bg = Image.open(STAGE / TEX / "gui/title/background/panorama_overlay.png").convert("RGB")

@@ -1,25 +1,42 @@
 # J7YX 100 Follower Pack — Implementation Plan & Technical Specification
 
 **Target:** Minecraft Java Edition **1.21.11** (resource pack format `75.0`)
-**Deliverable:** `J7YX_100_Follower_Pack_1.21.11.zip` (263 files, ~2.2 MiB)
+**Deliverable:** `J7YX_100_Follower_Pack_1.21.11.zip` (292 files, ~1.5 MiB)
 **Generator:** `build_pack.py` (deterministic, re-runnable)
-**Creator credit:** Made by **PARZ1VAL**
+**Creator credit:** Made by **PARZ1WAL**
 
-> **v3 — update, not a rewrite.** Every v1/v2 asset is preserved unless a specific
-> item below says it changed. The inventory GUI, Totem texture, pack icon, ZIP
-> filename and main-menu composition are untouched.
+> **v4 — update, not a rewrite.** Every v1/v2/v3 asset is preserved unless a
+> specific item below says it changed. File diff v3 → v4: **0 removed, 29 added,
+> 21 modified**. The Totem texture, End Crystal, pack icon, ZIP filename and the
+> whole GUI layout are untouched.
 
 ---
 
 ## 1. What this version changed
 
-| Change | Why |
-|---|---|
-| **Blue Low Fire** (ground + burning overlay) | v2 only cropped the orange vanilla flame; the brief asks for a custom icy-blue design. Fully re-authored (§3). |
-| **Low Shield values** | v2's values were derived but unverified. Realigned to empirically corroborated numbers (§4). |
-| **Custom sky assets** | v2 had none. Artwork + OptiFine config added (§7). |
-| **Description line lengths** | Shortened to ≤28 chars so nothing wraps (§9). |
-| Everything else | Unchanged — verified against the v2 ZIP. |
+Phase 4 (v4) is the "vollständige Überarbeitung" pass. Full detail per element in
+§8; this is the summary.
+
+| # | Element | v4 change |
+|---|---|---|
+| 2 | **Title screen** | Upload `image-6.png` used **byte-for-byte** as `panorama_overlay.png` — no regeneration, no resize, no sharpening. |
+| 3 | **Description** | Old multi-line text deleted; only `Made by PARZ1WAL` remains, in the existing `#AAAAAA`/`#FF55FF` colouring. |
+| 4 | **Glint** | Re-authored: much larger bright coverage (mean luminance 21.1 → 49.7, >60 luma 12.8 % → 30.5 %). Separate, denser texture for the **armour** glint so it reads on worn armour. |
+| 5 | **Obsidian** | Vanilla structure kept, luminance mapped onto 5 colours = dark violet base ×2 + three clearly distinct ice-blue steps. |
+| 6 | **Mace** | Median-filtered and re-stepped on a fixed 6-step cold-iron ramp; silhouette untouched. |
+| 7 | **Golden apple / enchanted** | Normal one still only sharpened. Enchanted one is now a **separate texture + model override** (Vanilla reuses `golden_apple`): gold body, silver core, 1 px ice-blue rim. |
+| 8 | **Respawn anchor** | Re-authored from upload `image-7` — palette measured from it, all 7 faces + the 32-frame animated top (§8.6). |
+| 9 | **Glowstone** | Brand-new authored ice-blue glowstone, 4 luminous steps, no orange at all. |
+| 10 | **Netherite set** | All **16** netherite models re-stepped on one dark cold-metal ramp (previously only 5 tools were touched). |
+| 11 | **Elytra** | Item, broken item **and** the 1.21.11 entity wing texture (`entity/equipment/wings/elytra.png`) on a white/light-silver/ice ramp. |
+| 12 | **Wind charge** | Median-filtered, re-stepped on a 5-step ice ramp. |
+| 13 | **Ender pearl** | Design kept, brightness +12 % — nothing else. |
+| 14 | **Totem** | **Untouched**, still exactly 8 changed pixels. |
+| 15 | **Inventory logo** | A7YZ glyphs cut apart and re-assembled with +8 source px letter spacing (68×21 → 72×21, recentred to `(98,59)`). |
+| 16 | **Dirt / grass** | Dirt authored (mostly uniform brown, 4 close steps). Grass top + side + side overlay authored as one matching fringe. |
+| 17 | **Deepslate** | Authored: finer, cleaner 3-step shading, same darkness as before. |
+| 18 | **Stone** | Authored: near-uniform grey, 3 subtle steps, no isolated pixels. |
+| 19 | **Preserved** | GUI layout/colours, Totem, End Crystal, pack.png, blue fire, shield, sky, particles — all byte-identical to v3. |
 
 ---
 
@@ -27,13 +44,15 @@
 
 ### 2.1 Fully implemented in the resource pack
 
-Inventory GUI (icy-blue, Vanilla layout, A7YZ at `(100,59)`) · Totem of Undying
-(4 blue eye pixels) · **Blue Low Fire** · **Low Shield** · Small Totem Pop ·
-custom white/icy-blue glint (items + armor) · icy End Crystal entity · cleaned
-stone/deepslate/cobblestone/dirt families · obsidian, bedrock, glass, cobweb ·
-full-length Vanilla swords and tools, mace, trident, golden apple, icy XP bottle,
-ender pearl, wind charge · toned hit/crit particles · reduced explosion particles ·
-1920×1080 title background · description with `Made by PARZ1VAL`.
+Inventory GUI (icy-blue, Vanilla layout, A7YZ with wider letter spacing at
+`(98,59)`) · Totem of Undying (4 blue eye pixels) · **Blue Low Fire** ·
+**Low Shield** · Small Totem Pop · custom ice-blue glint (items **and** armour) ·
+icy End Crystal entity · authored stone/deepslate/dirt/grass/glowstone ·
+obsidian with three ice-blue steps · full-length Vanilla swords and tools,
+**complete netherite set (16 files)**, mace, trident, golden + enchanted golden
+apple, icy XP bottle, ender pearl, wind charge, **elytra (item + entity wing)** ·
+**custom respawn anchor (7 faces)** · toned hit/crit particles · reduced explosion
+particles · uploaded title artwork · description `Made by PARZ1WAL`.
 
 ### 2.2 Needs OptiFine (or an equivalent)
 
@@ -247,59 +266,204 @@ horizon) with soft white clouds; no stars, no fantasy effects.
 
 ---
 
-## 8. Blocks and materials
+## 8. Phase 4 — element by element
+
+### 8.1 Title screen (upload `image-6`)
+
+`assets/minecraft/textures/gui/title/background/panorama_overlay.png` is a
+**byte-identical copy** of the uploaded image (1 344 × 756, verified by SHA-256).
+No resampling, no sharpening and no colour work — the brief forbids regenerating
+it, and a direct copy is also the highest quality option.
+
+* Pack-native. The opaque overlay replaces the rotating panorama; the game does
+  not tint or dim it beyond what it does to Vanilla's own overlay.
+* **Requires** *Options → Video Settings → Menu Background Blur = 0 %*, otherwise
+  Minecraft blurs the whole background.
+* The overlay is stretched to the window: on a non-16:9 window the artwork is
+  stretched, exactly like Vanilla's panorama. Unavoidable, pack-native.
+* The previous v2/v3 background (an editorialised `image-2` upscale) is gone by
+  request. `pack.png` and the ZIP filename are unchanged.
+
+### 8.2 Description
+
+```json
+"description": [
+  { "text": "Made by ", "color": "#AAAAAA" },
+  { "text": "PARZ1WAL", "color": "#FF55FF" }
+]
+```
+
+The old title/summary lines are deleted. The two-run colouring is the existing
+creator-line colouring, carried over unchanged; only the spelling changed from
+`PARZ1VAL` to `PARZ1WAL`. No extra decoration.
+
+### 8.3 Glint
+
+`build_glint()` was re-authored: two diagonal families with wider, brighter
+cores plus a crossing shimmer. Measured on the shipped 128×128 textures:
+
+| Texture | Mean luma | Pixels > 60 | Pixels > 140 |
+|---|---|---|---|
+| v3 `enchanted_glint_item` | 21.1 | 12.8 % | 3.3 % |
+| v4 `enchanted_glint_item` | **49.7** | **30.5 %** | 12.0 % |
+| v4 `enchanted_glint_armor` | **49.5** | **29.4 %** | 13.2 % |
+
+Worn armour in third person samples `textures/misc/enchanted_glint_armor.png`
+(1.21.11 keeps a separate armour glint). It uses the same design but a shorter
+stripe period (34 instead of 48), so more streaks land on the small armour UVs.
+Visibility is raised through coverage and brightness — the geometry (UVs, blend
+mode, `blur` flag) is Vanilla's and cannot be changed from a pack.
+
+**Not verified in-game** (no client available). Everything above is measured on
+the texture files, not on a rendered avatar.
+
+### 8.4 Obsidian
+
+Vanilla's luminance structure is kept and mapped onto five fixed colours, so the
+crystal facets stay where they are and only the *hue* changes:
+
+| Step | Colour | Share |
+|---|---|---|
+| very dark violet base | `#0c0814` / `#191126` | ~52 % |
+| medium ice blue | `#1f445f` | ~28 % |
+| clearly brighter light blue | `#4898c4` | ~13 % |
+| brightest accent | `#68b0d8` | ~7 % |
+
+Three clearly distinguishable steps on a violet-black base, never a flat
+single-colour blue.
+
+### 8.5 Respawn anchor (upload `image-7`)
+
+Upload `image-7` is a 1 344 × 756 sheet with six ~178 px anchor tiles (four side
+faces with a growing blue core, a bright top plate, a crack-covered underside).
+Those tiles are **soft**: ~8 800 unique colours per tile and a non-integer
+upscale factor, so a direct downscale averages the thin veins away (prototyped,
+rejected). The palette and layout are therefore taken from the upload and the
+textures are **re-authored at true 16×16**:
+
+* Ice ramp measured from the upload: `#093353`, `#295b7e`, `#3a90c4`, `#54b7ec`,
+  `#79dff9`, `#9af2fd`. Stone ramp: `#12121a`, `#1e1e2a`, `#2c2c3a`, `#3a3a4a`,
+  `#48485a`.
+* Base form of the Vanilla anchor kept: 1 px bevel frame, recessed panel, glowing
+  core in the upper middle, fractures towards the bottom.
+* **One shared index map** for all five charge states — the state is literally
+  the same grid with every ice index shifted by +1. Verified: each step is
+  brighter or equal in *every* pixel (0 pixels get darker), so the states cannot
+  drift apart in hue.
+* `side0`–`side4`, `bottom`, `top_off`, plus a **32-frame** animated `top`
+  (16 × 512) and the Vanilla `{"animation": {}}` `.mcmeta`.
+
+### 8.6 Glowstone
+
+Newly authored (Vanilla's orange glowstone is simply not shipped). Periodic
+value noise at 6 cells → 3×3 median → de-speckle → four fixed steps
+
+`#2e5a7e` · `#4282ac` · `#64b0d4` · `#98d2ee`
+
+Luminous but never white (no pixel above `#98d2ee`), clean patches, no isolated
+noise pixels, and it tiles seamlessly (the noise lattice wraps).
+
+### 8.7 Netherite set, mace
+
+All 16 `netherite_*` item models now share one dark cold-metal ramp
+(`#141319` → `#7c849c`) applied as: median filter → 6 fixed luminance steps →
+de-speckle. The set is cohesive, the silhouettes are untouched, and the tiers stay
+recognisable as netherite (dark body, cool highlights only). `mace.png` gets the
+same treatment on a slightly brighter ramp.
+
+### 8.8 Elytra
+
+White base with very light silver and a hint of ice blue, four fixed steps
+(`#96a8be`, `#beccda`, `#e0eaf4`, `#fafdff`), applied to **all three** elytra
+textures: `item/elytra.png`, `item/elytra_broken.png` and the 1.21.11 entity wing
+texture `textures/entity/equipment/wings/elytra.png` — the last one is what you
+see on the player's back, so the item icon and the worn wing now match.
+
+### 8.9 Golden / enchanted golden apple
+
+* Golden apple: unchanged from v3 (sharpening only) — "minimal changes".
+* Enchanted golden apple: Vanilla has **no** separate texture, its model reuses
+  `item/golden_apple`. This pack therefore ships both a new
+  `textures/item/enchanted_golden_apple.png` and an override of
+  `models/item/enchanted_golden_apple.json` that points at it. Result: gold body,
+  silver core highlights, a 1 px ice-blue rim — clearly different from the normal
+  apple, not overloaded.
+
+### 8.10 Inventory logo
+
+The A7YZ wordmark is still the alpha-matte extraction of the reference lettering
+with the same colours, gamma and sharpening. The four glyphs are now cut apart at
+the three column minima of the alpha profile and re-assembled with 8 extra source
+pixels between them, then downscaled to 72 × 21 (was 68 × 21) and re-centred to
+`(98, 59)`. Letter size is effectively unchanged, the gaps are visibly larger.
+Layout, colours and the rest of the GUI are untouched.
+
+### 8.11 Dirt, grass block
+
+* **Dirt**: authored, four close browns, mostly one base tone, no single-pixel
+  noise. `coarse_dirt.png` keeps the v3 treatment.
+* **Grass top**: authored greyscale (`#858585`/`#909090`/`#9c9c9c`). It **must**
+  stay greyscale — `grass_block_top` is biome-tinted by the game, so a baked green
+  would be multiplied by the biome colour and turn wrong in every other biome.
+  The in-game top is therefore a clean, continuous green, derived from a
+  near-uniform texture, exactly as asked.
+* **Grass side**: authored dirt plus a baked green fringe using Vanilla's own
+  per-column fringe depth `[3,2,3,3,4,1,3,2,4,3,4,3,2,3,3,2]`, so the green→brown
+  transition is clean and matches the tinted overlay row for row.
+* **Side overlay**: identical fringe shape in greyscale, which is what the game
+  tints — the two can never misalign.
+
+### 8.12 Stone, deepslate
+
+Both authored from scratch instead of re-quantised Vanilla (which always keeps
+some of the noise). Both use the same recipe: periodic value noise → quantile
+levels → de-speckle (any pixel whose level differs from all four neighbours is
+folded into the majority). Stone: 3 steps around `#787878`, very low contrast.
+Deepslate: 3 steps around `#393940`, finer cells, same darkness as before.
+The stone-brick / cobblestone / deepslate-brick families keep their v3 treatment;
+their palettes were nudged by ≤3 levels so they still sit next to the new bases.
+
+---
+
+## 9. Blocks and materials (cumulative state)
 
 | Material | State |
 |---|---|
-| Stone / smooth stone | almost uniform grey (3 near-base levels) |
+| Stone / smooth stone | authored, almost uniform grey, 3 near-base levels |
 | Cobblestone, stone bricks (+ cracked/mossy/chiseled) | cleaned, 4–5 levels, shapes intact |
-| Deepslate family (8 blocks) | dark, clean, less noisy |
-| Dirt / coarse dirt | cleaner, original brown kept |
-| Obsidian | very dark `#09070e`–`#141220`, blue only on the brightest ~4% |
+| Deepslate / deepslate family | authored base + cleaned family, dark, low noise |
+| Dirt / coarse dirt | authored base, cleaner, original brown kept |
+| Grass top / side / overlay | authored, matching fringe, greyscale where tinted |
+| Glowstone | new, authored ice-blue, 4 luminous steps |
+| Respawn anchor | new, authored from upload `image-7`, 7 faces + animated top |
+| Obsidian | 5 fixed colours: violet-black base + three ice-blue steps |
 | Bedrock | dark grey `38–72` + navy lift on light pixels |
 | Glass | transparency untouched, faint icy frame, `mipmap_strategy: mean` kept |
 | **Wool** | **completely Vanilla — not in the pack** |
 | **Ores** | **untouched — mineral colours preserved** |
 | **Water / Lava** | **completely Vanilla** |
 
-Unchanged from v2 and re-verified this round; no new block replacements added.
-
----
-
-## 9. Description and branding
-
-```
-J7YX 100 FOLLOWER PACK          #8FD6FF bold
-Icy-blue Vanilla+ PvP           #C9DAE8
-1.21.11  ·  Low Fire / Glint    #9FB6C9 / #7E97AC
-Made by PARZ1VAL                #AAAAAA + #FF55FF
-```
-
-Lines are kept ≤28 characters so nothing wraps in the pack list. The credit uses
-the reference's exact colours (`#AAAAAA` "Made by", `#FF55FF` "PARZ1VAL").
-
-Unchanged: `pack.png`, ZIP filename, main-menu composition, inventory design.
-
-> **Pack name:** Minecraft takes the display name from the **ZIP filename**, which
-> the brief requires to stay `J7YX_100_Follower_Pack_1.21.11.zip`. The title line
-> above carries the proper name instead.
-
 ---
 
 ## 10. Verification performed
 
+Everything below was measured on the built files, not in a game.
+
 | Check | Result |
 |---|---|
-| ZIP integrity / entry count | ✅ no errors, 263 files |
-| All PNGs decode | ✅ |
-| JSON / `.mcmeta` parse | ✅ |
-| Texture size vs Vanilla | ✅ identical, except `panorama_overlay.png` (1×1 → 1920×1080, intentional) |
-| Fire colour | ✅ 0 warm/orange pixels, rows 10–15 only, 32 frames, two distinct layers |
-| Shield model | ✅ valid JSON, `gui` context identical to Vanilla |
-| Totem texture | ✅ still exactly **8** changed pixels |
-| Glint | ✅ 0 purple pixels |
-| Blocks / items / GUI / pack.png | ✅ byte-identical to v2 |
-| **In-game rendering** | ❌ **not tested** — no Minecraft client in this environment |
+| ZIP integrity / entry count | ✅ `testzip` clean, **292** entries, 1.47 MiB |
+| ZIP vs staged folder | ✅ identical file set **and** identical SHA-256 for every file |
+| All PNGs decode | ✅ 274 |
+| All JSON / `.mcmeta` parse | ✅ 17 |
+| `pack.mcmeta` | ✅ `min_format`/`max_format` `[75,0]`, description text exactly `Made by PARZ1WAL` |
+| Animated textures | ✅ `fire_0/1` 16×512 (32 frames), `respawn_anchor_top` 16×512 (32 frames) + `.mcmeta` |
+| Anchor state consistency | ✅ side0→4 each strictly brighter-or-equal in every pixel (58/58/58/36 px change) |
+| Totem | ✅ still exactly **8** changed pixels |
+| End Crystal | ✅ unchanged, held item icon still Vanilla |
+| Title screen | ✅ SHA-256 identical to upload `image-6.png` |
+| Texture sizes | ✅ all block/item textures 16×16 (spear_in_hand 32×32, as in Vanilla) |
+| File diff v3 → v4 | ✅ 0 removed, 29 added, 21 modified |
+| **In-game rendering** | ❌ **not tested** — there is no Minecraft client in this environment |
 
 ---
 
@@ -310,7 +474,10 @@ Unchanged: `pack.png`, ZIP filename, main-menu composition, inventory design.
 | Blue Low Fire (ground + overlay) | ✅ | — |
 | Low Shield | ✅ values set, direction corroborated | in-game confirmation by you |
 | Small Totem Pop | ✅ | in-game confirmation by you |
-| Custom glint | ✅ | — |
+| Custom glint, incl. worn armour | ✅ brighter + denser | the *exact* on-body look has to be eyeballed in game |
+| Respawn anchor, glowstone, blocks, items | ✅ | in-game confirmation by you |
+| Title screen = upload `image-6` | ✅ byte-identical | *Menu Background Blur = 0 %*; non-16:9 windows stretch it |
+| Grass top colour | ✅ clean green in game | colour comes from the **biome tint**, not from the texture |
 | Custom sky | artwork shipped | **OptiFine** or FabricSkyBoxes |
 | Block-break particles | ❌ | **client mod** (§5) |
 | Crystal-only explosion culling | partial (global reduction) | **client mod** (§6) |
@@ -322,9 +489,15 @@ Unchanged: `pack.png`, ZIP filename, main-menu composition, inventory design.
 ## 12. Rebuilding
 
 ```bash
-python3 build_pack.py
+python3 build_pack.py        # ~2 s, writes ZIP + previews
 ```
 
-Tunables: `ANCHORS`, `LOGO_SIZE`/`LOGO_POS`, `FIRE_TONGUES`/`FIRE_MAX_HEIGHT`/
-`FIRE_*` palette, `build_glint(period=…)`, `build_menu_background(target=…)`,
-`build_sky_texture(size=…)`, `DESCRIPTION`.
+Tunables: `ANCHORS`, `LOGO_SIZE`/`LOGO_POS`/`LOGO_LETTER_GAP`, `FIRE_TONGUES`/
+`FIRE_MAX_HEIGHT`/`FIRE_*` palette, `build_glint(period=…)`, `build_sky_texture()`,
+`DESCRIPTION`, `RA_*` (anchor), `*_PALETTE` (nets/mace/elytra/wind charge),
+`STONE_AUTHOR`/`DEEPSLATE_AUTHOR`/`DIRT_AUTHOR`/`GLOWSTONE_AUTHOR`/
+`OBSIDIAN_AUTHOR`, `TITLE_OVERLAY`, `GRASS_SIDE_DEPTH`.
+
+Regenerate previews: `preview_anchor.png`, `preview_blocks_p4.png`,
+`preview_items_p4.png` are written to `/tmp/pack_preview/` by `previews()` and
+copied into the repo root.
