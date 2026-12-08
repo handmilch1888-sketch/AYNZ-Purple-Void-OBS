@@ -549,20 +549,86 @@ def build_glint_files():
 # --------------------------------------------------------------------------- #
 # Low fire
 # --------------------------------------------------------------------------- #
-FIRE_KEEP_ROWS = 6          # of 16 -> 37.5% of the original height
+# Blue Low Fire -------------------------------------------------------------- #
+# One texture drives BOTH cases: the `fire` block model (ground fire) and the
+# screen overlay Minecraft renders around the camera when the player burns.
+# Recolouring fire_0/fire_1 therefore changes ground fire and the burning
+# overlay together, which is exactly what the brief asks for.
+#
+# Design notes:
+#  * The vanilla flame is a solid mass in its lower rows; simply cropping it
+#    yields a wall, so the flame is authored instead: three tapered tongues
+#    with real gaps, 6 px tall (37.5% of the block) -> small and compact.
+#  * Alpha in vanilla fire is binary (0/255) and fire renders with alpha cutout,
+#    so partial transparency is pointless; the silhouette is what matters.
+#  * Palette is deliberately narrow: medium icy blue body, pale cyan base, and a
+#    single white-blue glint pixel per tall tongue. Nothing reaches pure white.
+FIRE_BODY = (44, 112, 156)
+FIRE_MID = (58, 134, 178)
+FIRE_LIGHT = (76, 154, 196)
+FIRE_CORE = (104, 180, 216)
+FIRE_GLINT = (150, 204, 232)
+FIRE_TONGUES = [(3.0, 4.4, 1.55, 0.0), (7.5, 6.0, 1.25, 1.9), (12.0, 4.0, 1.7, 3.4)]
+FIRE_MAX_HEIGHT = 6
 
 
-def build_low_fire():
-    for name in ("fire_0", "fire_1"):
-        img = load(f"textures/block/{name}.png")
-        a = np.array(img)
-        h, w = a.shape[:2]
-        frames = h // w if w else 0
-        for f in range(frames):
-            y0 = f * w
-            a[y0 : y0 + (w - FIRE_KEEP_ROWS), :, 3] = 0
-        out = Image.fromarray(a, "RGBA")
-        save_img(out, STAGE / TEX / "block" / f"{name}.png")
+def _fire_frame(phase, tongues):
+    """Build one 16x16 blue-flame frame."""
+    size = 16
+    heights = np.zeros(size)
+    for c, h, taper, ph in tongues:
+        hf = h + 0.7 * np.sin(phase + ph)
+        for x in range(size):
+            v = hf - taper * abs(x - c - 0.3 * np.sin(phase * 1.3 + ph))
+            heights[x] = max(heights[x], v)
+    heights = np.minimum(heights, FIRE_MAX_HEIGHT)
+
+    mask = np.zeros((size, size), bool)
+    col = np.zeros((size, size, 3), np.float32)
+    for x in range(size):
+        hh = int(round(heights[x]))
+        if hh <= 0:
+            continue
+        top = size - hh
+        for y in range(top, size):
+            mask[y, x] = True
+            f = (y - top) / max(hh - 1, 1)          # 0 = tip, 1 = base
+            if f < 0.45:
+                c = FIRE_BODY
+            elif f < 0.72:
+                c = FIRE_MID
+            elif f < 0.90:
+                c = FIRE_LIGHT
+            else:
+                c = FIRE_CORE
+            col[y, x] = c
+        # per-column base variation so the bottom is not one flat band
+        if hh >= 3:
+            jitter = int(2 * np.sin(x * 1.7) + 2) % 2
+            base = FIRE_CORE if jitter else FIRE_LIGHT
+            col[size - 1, x] = base
+        # a single restrained white-blue glint under each tall tongue
+        if hh >= 6:
+            col[size - 1, x] = FIRE_GLINT
+            col[size - 2, x] = FIRE_CORE
+    out = np.zeros((size, size, 4), np.uint8)
+    out[..., 3] = np.where(mask, 255, 0)
+    out[..., :3] = np.where(mask[..., None], col, 0)
+    return out
+
+
+def build_blue_fire():
+    """Write 32-frame animated blue fire to fire_0 / fire_1."""
+    for idx, name in enumerate(("fire_0", "fire_1")):
+        frames = []
+        for i in range(32):
+            phase = 2 * np.pi * i / 32 + (0.0 if idx == 0 else 1.7)
+            tongues = [(c, h, t, ph + (0.0 if idx == 0 else 0.9))
+                       for c, h, t, ph in FIRE_TONGUES]
+            frames.append(_fire_frame(phase, tongues))
+        sheet = np.concatenate(frames, axis=0)          # 16 x 512, 32 frames
+        img = Image.fromarray(sheet, "RGBA")
+        save_img(img, STAGE / TEX / "block" / f"{name}.png")
         copy_mcmeta(VANILLA / f"textures/block/{name}.png",
                     STAGE / TEX / "block" / f"{name}.png")
 
@@ -573,15 +639,19 @@ def build_low_fire():
 def build_models():
     base = json.loads((VANILLA / "models/item/shield_blocking.json").read_text())
     disp = base["display"]
+    # Vanilla blocking: translation [-15, 5, -11] / [5, 5, -11], scale 1.25.
+    # Lowering = DECREASING the Y translation (empirically confirmed by a
+    # 1.21.9 first-person before/after comparison, which used 5 -> -1.2 with
+    # scale 1.25 -> 1.1). We go slightly further on scale for "low shield".
     disp["firstperson_righthand"] = {
         "rotation": [0, 180, -5],
-        "translation": [-15, -2.5, -11],
-        "scale": [0.88, 0.88, 0.88],
+        "translation": [-14, -1.5, -11],
+        "scale": [1.0, 1.0, 1.0],
     }
     disp["firstperson_lefthand"] = {
         "rotation": [0, 180, -5],
-        "translation": [5, -2.5, -11],
-        "scale": [0.88, 0.88, 0.88],
+        "translation": [5, -1.5, -11],
+        "scale": [1.0, 1.0, 1.0],
     }
     save_bytes(json.dumps(base, indent=2).encode(), STAGE / MDL / "item/shield_blocking.json")
 
@@ -644,16 +714,87 @@ def build_menu_background(target=(1920, 1080)):
 
 
 # --------------------------------------------------------------------------- #
+# Custom sky (optional OptiFine / FabricSkyBoxes add-on)
+# --------------------------------------------------------------------------- #
+# Vanilla cannot recolour the sky gradient: the sky colour is chosen by the
+# dimension/biome in code, not by a texture. The resource pack can only reach
+# textures/environment/*.  A real custom sky therefore needs OptiFine's
+# "Custom Sky" feature (or FabricSkyBoxes / Nuit).
+#
+# We ship the artwork plus an OptiFine properties file. Everything here is
+# inert in vanilla -- the pack works identically with or without OptiFine.
+SKY_TOP = (79, 159, 216)
+SKY_MID = (140, 196, 232)
+SKY_HORIZON = (211, 232, 245)
+
+
+def build_sky_texture(size=(1024, 512)):
+    w, h = size
+    rng = np.random.default_rng(20260808)
+
+    # soft vertical gradient: natural blue -> pale icy blue at the horizon
+    y = np.linspace(0.0, 1.0, h, dtype=np.float32)[:, None]
+    top = np.array(SKY_TOP, np.float32)
+    mid = np.array(SKY_MID, np.float32)
+    hor = np.array(SKY_HORIZON, np.float32)
+    t1 = min(1.0, 0.55)
+    grad = np.where(y < t1,
+                    top + (mid - top) * (y / t1),
+                    mid + (hor - mid) * ((y - t1) / (1 - t1)))
+    grad = np.repeat(grad[:, None, :], w, axis=1)
+
+    # soft clouds: low-frequency value noise, feathered (no hard pixel edges)
+    small = rng.random((h // 32, w // 32)).astype(np.float32)
+    n = np.array(Image.fromarray((small * 255).astype(np.uint8), "L").resize(
+        (w, h), Image.Resampling.BICUBIC), dtype=np.float32) / 255.0
+    n = np.array(Image.fromarray((n * 255).astype(np.uint8), "L").filter(
+        ImageFilter.GaussianBlur(9)), dtype=np.float32) / 255.0
+    n = (n - n.min()) / max(n.max() - n.min(), 1e-6)
+
+    band = np.exp(-((y - 0.42) ** 2) / (2 * 0.26 ** 2))       # clouds mid-sky
+    cover = np.clip((n - 0.52) / 0.30, 0, 1) * band
+    cover = cover ** 1.15
+
+    white = np.array([255, 255, 255], np.float32)
+    img = grad * (1 - cover[..., None]) + white * cover[..., None]
+    out = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), "RGB")
+    return out
+
+
+def build_custom_sky():
+    sky = build_sky_texture()
+    # canonical artwork (usable by FabricSkyBoxes / Nuit configs)
+    env = STAGE / TEX / "environment"
+    env.mkdir(parents=True, exist_ok=True)
+    sky.save(env / "j7yx_sky.png")
+    # OptiFine "Custom Sky" -> always visible, no fade
+    of = STAGE / "assets/minecraft/optifine/sky/world0"
+    of.mkdir(parents=True, exist_ok=True)
+    sky.save(of / "sky1.png")
+    (of / "sky1.properties").write_text(
+        "# J7YX clean daytime sky -- OptiFine Custom Sky (world0 = Overworld)\n"
+        "# Always visible, no fade. Delete the optifine/ folder to disable.\n"
+        "source=./sky1.png\n"
+        "startFadeIn=-1\n"
+        "endFadeOut=-1\n"
+        "blend=alpha\n"
+        "speed=1.0\n"
+        "axis=0.0\n"
+    )
+
+
+# --------------------------------------------------------------------------- #
 # pack.mcmeta
 # --------------------------------------------------------------------------- #
 DESCRIPTION = [
+    # Kept to <=26 chars per line so nothing wraps in the pack list.
     {"text": "J7YX 100 FOLLOWER PACK", "color": "#8FD6FF", "bold": True},
     {"text": "\n"},
     {"text": "Icy-blue Vanilla+ PvP", "color": "#C9DAE8"},
-    {"text": "  \u00b7  ", "color": "#5B7488"},
-    {"text": "1.21.11", "color": "#9FB6C9"},
     {"text": "\n"},
-    {"text": "Low Fire  \u00b7  Low Shield  \u00b7  Glint  \u00b7  Crystal", "color": "#7E97AC"},
+    {"text": "1.21.11", "color": "#9FB6C9"},
+    {"text": "  \u00b7  ", "color": "#5B7488"},
+    {"text": "Low Fire / Glint", "color": "#7E97AC"},
     {"text": "\n"},
     {"text": "Made by ", "color": "#AAAAAA"},
     {"text": "PARZ1VAL", "color": "#FF55FF"},
@@ -726,9 +867,10 @@ def stage():
     build_weapons_and_items()
     build_end_crystal()
     build_glint_files()
-    build_low_fire()
+    build_blue_fire()
     build_models()
     build_particles()
+    build_custom_sky()
 
 
 def zip_pack():

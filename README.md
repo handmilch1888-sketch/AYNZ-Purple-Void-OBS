@@ -11,6 +11,7 @@ Made by **PARZ1VAL**.
 | `IMPLEMENTATION_PLAN.md` | Technical spec: colour system, feature details, verification, the pack/OptiFine/mod split |
 | `build_pack.py` | Deterministic generator — rebuilds every asset from the Vanilla 1.21.11 assets |
 | `preview_inventory.png` | Rendered preview of the finished inventory + Totem |
+| `preview_fire.png` | Blue Low Fire — 12 animation frames at block scale (the same texture drives ground fire and the burning overlay) |
 
 ## Contents
 
@@ -18,7 +19,8 @@ Made by **PARZ1VAL**.
 locked native 256×256, dark slate player box, silver-white bevels, metallic `A7YZ`
 branding at `(100, 59)`, cleared recipe-book button, themed recipe-book panel.
 
-**Gameplay** — Low Fire (bottom 37.5% of the flame sheet), Low Shield (first-person
+**Gameplay** — custom **blue Low Fire** (authored icy-blue flame, 37.5% of the block,
+same texture drives ground fire *and* the burning overlay), Low Shield (first-person
 transforms), Small Totem Pop (`fixed` transform), custom white/icy-blue enchantment
 glint for items *and* armor, blue-eyed Totem of Undying (exactly 8 pixels).
 
@@ -36,9 +38,10 @@ toned hit/crit particles.
 
 * **Fullbright** — not added.
 * **Wool, ores, water, lava** — untouched by request.
-* **Block-break particle removal / crystal-only explosion culling / full custom sky** —
-  not possible in a pure resource pack; see §1.2–1.3 of the implementation plan for the
-  exact OptiFine / mod requirements.
+* **Block-break particle removal / crystal-only explosion culling** — not possible in a
+  pure resource pack; §5–§6 of the implementation plan contain a concrete Fabric plan.
+* **Full custom sky** — needs OptiFine or FabricSkyBoxes; the artwork and an OptiFine
+  config are shipped in `optifine/sky/world0/` and `textures/environment/j7yx_sky.png`.
 
 ## Build
 
