@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+
+# Staged (unpacked) build output — regenerate with `python3 build_pack.py`.
+# The distributable ZIP below IS committed; this folder is just a working copy.
+J7YX_100_Follower_Pack_1.21.11/
