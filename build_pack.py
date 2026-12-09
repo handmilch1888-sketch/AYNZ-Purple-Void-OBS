@@ -436,8 +436,8 @@ DIRT_LEVELS = [(86, 62, 45), (101, 73, 52), (116, 84, 60), (130, 95, 68), (145, 
 
 # Phase 4 authored palettes (all centred on the Vanilla block's own average so
 # the rest of each block family still matches).
-STONE_AUTHOR = [(126, 126, 126), (131, 131, 131), (136, 136, 136)]
-DEEPSLATE_AUTHOR = [(56, 56, 62), (62, 62, 68), (68, 68, 75)]
+STONE_AUTHOR = [(143, 143, 143), (148, 148, 148), (153, 153, 153)]
+DEEPSLATE_AUTHOR = [(54, 54, 60), (60, 60, 67), (66, 66, 74)]
 DIRT_AUTHOR = [(112, 80, 56), (118, 86, 61), (124, 92, 67)]
 GRASS_TOP_AUTHOR = [(133, 133, 133), (144, 144, 144), (156, 156, 156)]
 GRASS_SIDE_GREEN = [(103, 167, 61), (117, 181, 75), (130, 193, 87)]
@@ -455,35 +455,42 @@ GRASS_SIDE_DEPTH = [3, 2, 3, 3, 4, 1, 3, 2, 4, 3, 4, 3, 2, 3, 3, 2]
 # steps around each lump -> dark crevices, a medium body and tight highlights,
 # which is structured by construction instead of being noise.
 # (cx, cy, weight, peak level)
-GLOW_LUMPS = [
-    (3.0, 2.8, 1.10, 3), (9.6, 2.4, 1.00, 2), (14.2, 6.2, 1.05, 3),
-    (4.6, 8.4, 1.00, 2), (10.6, 9.6, 1.15, 3), (2.8, 13.4, 0.95, 2),
-    (8.6, 14.6, 1.05, 2), (13.4, 12.6, 0.90, 2),
-]
+# Glowstone: a mosaic of blue panels separated by darker seams, transcribed from
+# the glowstone visible in the reference screenshot (image-14).  Panels are
+# uneven (4/4/4 and 5/4/4 px) so the block does not read as a regular grid.
+GLOW_PAL = [(34, 74, 110), (58, 122, 168), (96, 170, 212),
+            (146, 208, 236), (190, 232, 250)]
+GLOW_XS = (0, 4, 8, 12, 16)
+GLOW_YS = (0, 5, 9, 13, 16)
+GLOW_LEVELS = ((2, 3, 2, 1), (3, 2, 3, 2), (2, 1, 3, 2), (1, 2, 2, 3))
 
 
 def build_glowstone_texture():
-    idx = np.zeros((16, 16), np.int16)
+    img = np.zeros((16, 16, 3), np.uint8)
+    for ty in range(4):
+        for tx in range(4):
+            lvl = GLOW_LEVELS[ty][tx]
+            for y in range(GLOW_YS[ty], GLOW_YS[ty + 1]):
+                for x in range(GLOW_XS[tx], GLOW_XS[tx + 1]):
+                    v = lvl
+                    if y == GLOW_YS[ty] or x == GLOW_XS[tx]:
+                        v = max(0, lvl - 2)                 # seam
+                    elif y == GLOW_YS[ty + 1] - 1 or x == GLOW_XS[tx + 1] - 1:
+                        v = max(0, lvl - 1)                 # shaded edge
+                    img[y, x] = GLOW_PAL[v]
+    return Image.fromarray(img, "RGB")
+
+
+def build_deepslate_top():
+    """Top/bottom face of deepslate: the same palette as the sides, arranged as
+    the soft concentric ring Vanilla uses so the block still reads as a column."""
+    ring = np.zeros((16, 16), np.float32)
     for y in range(16):
         for x in range(16):
-            best = 1e9
-            peak = 1
-            for cx, cy, w, pk in GLOW_LUMPS:
-                dx = min(abs(x + 0.5 - cx), 16 - abs(x + 0.5 - cx))
-                dy = min(abs(y + 0.5 - cy), 16 - abs(y + 0.5 - cy))
-                d = np.hypot(dx, dy) / w
-                if d < best:
-                    best, peak = d, pk
-            if best < 0.95:
-                lvl = peak
-            elif best < 1.85:
-                lvl = 2
-            elif best < 2.95:
-                lvl = 1
-            else:
-                lvl = 0
-            idx[y, x] = lvl
-    return render_levels(despeckle(idx, passes=1), GLOWSTONE_AUTHOR)
+            ring[y, x] = np.hypot(x - 7.5, y - 7.5) / 8.0
+    field = 0.30 * ring + 0.70 * noise16(0x7C31, 12, 1)
+    idx = level_index(field, (0.38, 0.68))
+    return render_levels(despeckle(idx, passes=1), DEEPSLATE_AUTHOR)
 
 
 def build_blocks():
@@ -493,7 +500,7 @@ def build_blocks():
     # --- stone ---------------------------------------------------------- #
     # Authored, not re-quantised: near-uniform grey, three subtle steps and
     # zero isolated pixels (Phase 4, item 18).
-    save_img(authored_block(0x5701, STONE_AUTHOR, (0.38, 0.78), cells=3, octaves=1),
+    save_img(authored_block(0x5701, STONE_AUTHOR, (0.40, 0.70), cells=12, octaves=1),
              STAGE / out / "stone.png")
     smooth = quantize_levels(load("textures/block/smooth_stone.png"),
                              [(120, 120, 120), (126, 126, 126), (132, 132, 132)])
@@ -517,8 +524,12 @@ def build_blocks():
                  STAGE / out / f"{name}.png")
 
     # --- deepslate family ----------------------------------------------- #
-    save_img(authored_block(0x3D5A, DEEPSLATE_AUTHOR, (0.40, 0.80), cells=3, octaves=1),
+    # Vanilla's deepslate model is a cube_column: `deepslate` on the four side
+    # faces and `deepslate_top` on the top and bottom.  Both must be authored,
+    # otherwise top/bottom silently stay Vanilla.
+    save_img(authored_block(0x3D5A, DEEPSLATE_AUTHOR, (0.38, 0.68), cells=12, octaves=1),
              STAGE / out / "deepslate.png")
+    save_img(build_deepslate_top(), STAGE / out / "deepslate_top.png")
     for name, lv in (
         ("cobbled_deepslate", DEEPSLATE_BRICK_LEVELS),
         ("polished_deepslate", DEEPSLATE_LEVELS),
@@ -722,6 +733,100 @@ def build_enchanted_apple():
     return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), "RGBA")
 
 
+
+# --------------------------------------------------------------------------- #
+# Golden apple + enchanted golden apple (image-12 / image-13)
+# --------------------------------------------------------------------------- #
+# image-12 is a soft 1024 px illustration with ~8 700 unique colours per 16 px
+# cell, so a literal pixel copy is impossible; the art below is a 16 x 16
+# transcription sampled on the illustration's own 32 px art grid (stem re-drawn
+# by hand) and snapped to the apple's nine tones.
+APPLE_ART = [
+    "................",
+    "..........S.....",
+    ".........Ss.....",
+    "........Sd......",
+    "......993499....",
+    "....99122349....",
+    "...9211123459...",
+    "...9211123459...",
+    "...9322234459...",
+    "...9333334559...",
+    "....94444559....",
+    "....94445559....",
+    ".....055550.....",
+    "......0000......",
+    "................",
+    "................",
+]
+APPLE_PAL = {"1": (254, 252, 211), "2": (253, 238, 140), "3": (249, 227, 92),
+             "4": (245, 211, 52), "5": (242, 199, 13), "6": (236, 179, 8),
+             "7": (228, 157, 2), "8": (205, 126, 3), "9": (172, 92, 5),
+             "0": (128, 65, 6), "d": (94, 45, 5), "S": (160, 97, 25),
+             "s": (123, 61, 9)}
+# Purple rim for the OP gap, dark -> bright, plus one soft inner sheen.
+PURPLE_RIM = [(104, 28, 136), (140, 45, 172), (170, 62, 198), (196, 92, 220)]
+PURPLE_SHEEN = (215, 155, 234)
+
+
+def _apple_grid():
+    return [list(r) for r in APPLE_ART]
+
+
+def build_golden_apple():
+    img = np.zeros((16, 16, 4), np.uint8)
+    for y, row in enumerate(APPLE_ART):
+        for x, ch in enumerate(row):
+            if ch == ".":
+                continue
+            img[y, x, :3] = APPLE_PAL[ch]
+            img[y, x, 3] = 255
+    return Image.fromarray(img, "RGBA")
+
+
+def build_enchanted_apple():
+    """Golden apple with the dark rim replaced by the reference's purple edge."""
+    g = _apple_grid()
+    # the stem keeps its own brown -- only the apple's outer edge turns purple
+    for y in range(0, 4):
+        for x in range(16):
+            if g[y][x] in "Ss":
+                g[y][x] = "~"
+    def solid(x, y):
+        return 0 <= x < 16 and 0 <= y < 16 and g[y][x] != "."
+    edge = set()
+    for y in range(16):
+        for x in range(16):
+            if not solid(x, y):
+                continue
+            if any(not solid(x + dx, y + dy)
+                   for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                edge.add((x, y))
+    img = np.zeros((16, 16, 4), np.uint8)
+    for y in range(16):
+        for x in range(16):
+            ch = g[y][x]
+            if ch == ".":
+                continue
+            if ch == "~":
+                img[y, x, :3] = APPLE_PAL["S" if y < 3 else "s"]
+                img[y, x, 3] = 255
+                continue
+            if (x, y) in edge:
+                # brighter at the top, deeper at the bottom
+                t = y / 15.0
+                idx = 3 - int(round(t * 3))
+                img[y, x, :3] = PURPLE_RIM[max(0, min(3, idx))]
+            else:
+                img[y, x, :3] = APPLE_PAL[ch]
+            img[y, x, 3] = 255
+    # one subtle purple sheen low on the right, as in image-13
+    for x, y in ((10, 10), (9, 11)):
+        if solid(x, y):
+            img[y, x, :3] = PURPLE_SHEEN
+    return Image.fromarray(img, "RGBA")
+
+
 def build_weapons_and_items():
     out = TEX / "item"
 
@@ -772,9 +877,11 @@ def build_weapons_and_items():
     xp = cool_metals(xp, amount=0.18, lum_min=150, sat_max=0.30)
     save_img(xp, STAGE / out / "experience_bottle.png")
 
-    # --- enchanted golden apple ------------------------------------------- #
-    # Vanilla ships no separate texture for it (the model reuses golden_apple),
-    # so this file plus a model override is what makes the two apples different.
+    # --- golden apple (image-12) + enchanted golden apple (image-13) ------- #
+    # Vanilla ships no separate texture for the enchanted one (the model reuses
+    # golden_apple), so this file plus a model override is what makes the two
+    # apples different.
+    save_img(build_golden_apple(), STAGE / out / "golden_apple.png")
     save_img(build_enchanted_apple(), STAGE / out / "enchanted_golden_apple.png")
     save_bytes(json.dumps({
         "parent": "minecraft:item/generated",
@@ -853,10 +960,11 @@ def build_glint(size=128, period=48.0):
     b1, b2 = bands(((x + y) % period) / period)
     p2 = period * 1.37
     o1, o2 = bands(((x * 0.55 - y) % p2) / p2)
-    v = 1.00 * b1 + 0.85 * b2 + 0.42 * o1 + 0.26 * o2
+    v = 1.10 * b1 + 0.95 * b2 + 0.46 * o1 + 0.29 * o2
 
-    # additive-friendly: black where there is no glint
-    tint = np.array([0.80, 0.91, 1.0], dtype=np.float32)
+    # additive-friendly: black where there is no glint.  Phase 6: the design is
+    # untouched, only slightly brighter with a discreet ice-blue cast.
+    tint = np.array([0.76, 0.90, 1.0], dtype=np.float32)
     rgb = np.clip(v, 0, 1)[..., None] * tint * 255.0
     core = np.clip((v - 0.82) / 0.38, 0, 1)[..., None]
     rgb = rgb * (1 - core) + 255.0 * core
@@ -1043,74 +1151,83 @@ def build_particles():
 #     glowing core in the upper middle, veins towards the bottom),
 #   * every state shares one index map that is simply shifted, so the five
 #     charge levels can never drift apart in hue.
-RA_STONE = [(18, 18, 26), (30, 30, 42), (44, 44, 58), (58, 58, 74), (72, 72, 90)]
-RA_ICE = [(9, 51, 83), (41, 91, 126), (58, 144, 196), (84, 183, 236),
-          (121, 223, 249), (154, 242, 253)]
-RA_GLYPH = {".": RA_STONE[0], ",": RA_STONE[1], "-": RA_STONE[2],
-            "#": RA_STONE[3], "+": RA_STONE[4]}
+# Colours measured from the reference sheet (image-7, the binding template for
+# this pass): a grey-lavender outer frame, a near-black navy body, a mid grey
+# arch moulding, a cyan crystal and a bright blue fracture web.
+RA_FRAME = [(46, 50, 64), (62, 67, 84)]          # outer frame, shaded / lit
+RA_PANEL = [(23, 26, 36), (32, 36, 48), (43, 48, 63)]
+RA_ARCH = [(58, 64, 84), (80, 88, 112)]
+RA_GEM = [(31, 127, 184), (79, 190, 232), (147, 227, 251), (201, 244, 254)]
+RA_VEIN = [(20, 80, 118), (46, 132, 180), (88, 190, 230), (150, 228, 250)]
+# Same shapes, no glow: the uncharged face(s) use this instead of the ice ramp.
+RA_UNLIT_GEM = [(30, 34, 46), (40, 45, 60), (52, 58, 76), (64, 71, 92)]
+RA_UNLIT_VEIN = [(26, 30, 42), (34, 39, 53), (42, 48, 64), (50, 57, 75)]
 
+RA_PAL = {"#": RA_FRAME[1], "f": RA_FRAME[0], ",": RA_ARCH[0], "G": RA_ARCH[1],
+          ".": RA_PANEL[0], "-": RA_PANEL[1], "~": RA_PANEL[2],
+          "b": RA_GEM[0], "c": RA_GEM[1], "C": RA_GEM[2], "W": RA_GEM[3]}
 
-def _mirror8(half_rows):
-    """Build a fully mirror-symmetric 16-wide grid from eight-column halves.
+# Side face: the reference's arch moulding with a cyan crystal inside, and the
+# blue fracture web spreading over the lower half.  All four sides share this
+# one texture, exactly as the reference sheet shows identical side views.
+RA_SIDE_ART = [
+    "################",   # 0
+    "#--------------#",   # 1
+    "#.....GGGG.....#",   # 2
+    "#....G~~~~G....#",   # 3
+    "#...G~~.bC.G...#",   # 4
+    "#...G~.cWCcG...#",   # 5
+    "#...G~.cCCbG...#",   # 6
+    "#...G~~.cb.G...#",   # 7
+    "#--------------#",   # 8
+    "#..mmmM....mmM.#",   # 9
+    "#mMm.m....Mm.m.#",   # 10
+    "#m...m....m..m.#",   # 11
+    "#m...M....mmMm.#",   # 12
+    "#M........m....#",   # 13
+    "#mm.......m....#",   # 14
+    "#.mMmmmMmmmM...#",   # 15
+]
+RA_PAL["m"] = RA_VEIN[1]
+RA_PAL["M"] = RA_VEIN[2]
 
-    Authoring only the left half guarantees the result is symmetric to the
-    pixel -- that is the core of the Phase-5 anchor rework: no random cracks,
-    no face-like shapes, every vein is a deliberate mirrored stroke.
-    """
-    out = []
-    for row in half_rows:
-        assert len(row) == 8, (len(row), row)
-        out.append(row + row[::-1])
-    return out
-
-
-# Side face: framed dark panel, an energy window in the upper middle (the
-# anchor's own motif) and symmetric fracture dashes below.  Digits are ice-ramp
-# indices, so the five charge states are the *same* grid with the index shifted.
-# Deliberately nothing that converges on a centre line -- mirrored, converging
-# strokes read as a figure, which is exactly what the previous version got
-# wrong.
-RA_SIDE_HALF = [
-    "########",   # 0  outer frame
-    "#-------",   # 1
-    "#-11.111",   # 2  corner bracket + energy window top edge
-    "#-1..122",   # 3
-    "#-...123",   # 4  brightest core
-    "#-...122",   # 5
-    "#-...111",   # 6  window bottom edge
-    "#-......",   # 7
-    "#-......",   # 8
-    "#-......",   # 9
-    "#-......",   # 10
-    "#-......",   # 11
-    "#-1.....",   # 12
-    "#-11....",   # 13
-    "#-------",   # 14
-    "########",   # 15
+RA_BOTTOM_ART = [
+    "################",   # 0
+    "#.mmmmmM.......#",   # 1
+    "#mM....m.......#",   # 2
+    "#m.....mmmmm...#",   # 3
+    "#m.....m...mmmm#",   # 4
+    "#m.....m...m..M#",   # 5
+    "#m....Mm...m...#",   # 6
+    "#m.........m...#",   # 7
+    "#M.........M...#",   # 8
+    "#..........m...#",   # 9
+    "#........mmm...#",   # 10
+    "#........m.....#",   # 11
+    "#...MmmmmMmmmM.#",   # 12
+    "#...m...m......#",   # 13
+    "#..Mm...M......#",   # 14
+    "#--------------#",   # 15
 ]
 
-# Underside: four-fold symmetric frost web -- dashes only, no centre spine.
-RA_BOTTOM_HALF = [
-    "########",
-    "#-------",
-    "#-11....",
-    "#-1.....",
-    "#-......",
-    "#-.....1",
-    "#-....1.",
-    "#-...1..",
-    "#-....1.",
-    "#-.....1",
-    "#-1.....",
-    "#-......",
-    "#-1.....",
-    "#-11....",
-    "#-------",
-    "########",
+RA_TOP_ART = [
+    "WW############WW",   # 0  bright corner blocks + frame
+    "WW............WW",   # 1
+    "#..............#",   # 2
+    "#-.cccccccccc.-#",   # 3  glowing plate, nested rings
+    "#-.cCCCCCCCCc.-#",   # 4
+    "#-.cCWWWWWWCc.-#",   # 5
+    "#-.cCWCCCCWCc.-#",   # 6
+    "#-.cCWCCCCWCc.-#",   # 7
+    "#-.cCWWWWWWCc.-#",   # 8
+    "#-.cCCCCCCCCc.-#",   # 9
+    "#-.cccccccccc.-#",   # 10
+    "#..............#",   # 11
+    "#--------------#",   # 12
+    "#--------------#",   # 13
+    "WW............WW",   # 14
+    "WW############WW",   # 15
 ]
-
-RA_SIDE_ART = _mirror8(RA_SIDE_HALF)
-RA_BOTTOM_ART = _mirror8(RA_BOTTOM_HALF)
 
 
 def _ra_assert(art):
@@ -1118,67 +1235,38 @@ def _ra_assert(art):
         assert len(row) == 16, (len(row), row)
 
 
-def ra_render(art, shift=0):
-    """Render an art grid, shifting every ice index by `shift` (clamped)."""
+def ra_render(art, lit=True):
+    """Render an anchor face.  `lit=False` gives the same shapes unlit."""
     _ra_assert(art)
+    gem = RA_GEM if lit else RA_UNLIT_GEM
+    vein = RA_VEIN if lit else RA_UNLIT_VEIN
     img = np.zeros((16, 16, 4), np.uint8)
     img[..., 3] = 255
     for y, row in enumerate(art):
         for x, ch in enumerate(row):
-            if ch.isdigit():
-                img[y, x, :3] = RA_ICE[min(int(ch) + shift, len(RA_ICE) - 1)]
+            if ch in "bcCW":
+                img[y, x, :3] = gem["bcCW".index(ch)]
+            elif ch in "mM":
+                img[y, x, :3] = vein["mM".index(ch) + 1]
             else:
-                img[y, x, :3] = RA_GLYPH[ch]
-    return Image.fromarray(img, "RGBA")
-
-
-def _ra_ring_map():
-    """0 = outer field, 1 = inner ring, 2 = core (concentric squares)."""
-    ring = np.zeros((16, 16), np.int16)
-    for y in range(16):
-        for x in range(16):
-            r = max(abs(x - 7.5), abs(y - 7.5))
-            ring[y, x] = 2 if r <= 1.5 else 1 if r <= 3.0 else 0
-    return ring
-
-
-def _ra_top_face(levels):
-    ring = _ra_ring_map()
-    img = np.zeros((16, 16, 4), np.uint8)
-    img[..., 3] = 255
-    for y in range(16):
-        for x in range(16):
-            if y == 0 or x == 0:
-                img[y, x, :3] = RA_STONE[4]           # lit top/left bevel
-            elif y == 15 or x == 15:
-                img[y, x, :3] = RA_STONE[2]           # shaded bottom/right bevel
-            elif y == 1 or x == 1 or y == 14 or x == 14:
-                img[y, x, :3] = RA_STONE[1]
-            else:
-                img[y, x, :3] = RA_ICE[levels[ring[y, x]]]
+                img[y, x, :3] = RA_PAL[ch]
     return Image.fromarray(img, "RGBA")
 
 
 def build_respawn_anchor():
     out = STAGE / TEX / "block"
-    # five charge levels: one index map, shifted -> no hue drift between states
-    for charge, shift in enumerate((0, 1, 2, 3, 4)):
-        save_img(ra_render(RA_SIDE_ART, shift), out / f"respawn_anchor_side{charge}.png")
-    save_img(ra_render(RA_BOTTOM_ART, 1), out / "respawn_anchor_bottom.png")
-
-    # top: bright blue plate, concentric rings, gentle 32-frame pulse
-    frames = []
-    for f in range(32):
-        pulse = np.sin(2 * np.pi * f / 32) > 0.35
-        frames.append(_ra_top_face([2, 3, 5] if pulse else [2, 3, 4]))
-    top = Image.new("RGBA", (16, 16 * len(frames)))
-    for i, fr in enumerate(frames):
-        top.paste(fr, (0, i * 16))
-    save_img(top, out / "respawn_anchor_top.png")
-    copy_mcmeta(VANILLA / "textures/block/respawn_anchor_top.png",
-                out / "respawn_anchor_top.png")
-    save_img(_ra_top_face([1, 1, 2]), out / "respawn_anchor_top_off.png")
-
+    # Charge 0 is the same geometry, unlit.  Charges 1-4 share one identical
+    # texture -- the reference shows a single charged appearance, and the brief
+    # asks for 1..4 to look the same.
+    save_img(ra_render(RA_SIDE_ART, lit=False), out / "respawn_anchor_side0.png")
+    for charge in (1, 2, 3, 4):
+        save_img(ra_render(RA_SIDE_ART, lit=True),
+                 out / f"respawn_anchor_side{charge}.png")
+    # Underside never depends on the charge level.
+    save_img(ra_render(RA_BOTTOM_ART, lit=True), out / "respawn_anchor_bottom.png")
+    # Top: filled reference plate from charge 1 up, unlit below.
+    save_img(ra_render(RA_TOP_ART, lit=True), out / "respawn_anchor_top.png")
+    save_img(ra_render(RA_TOP_ART, lit=False), out / "respawn_anchor_top_off.png")
 
 # --------------------------------------------------------------------------- #
 # Menu background -- Phase 4: upload image-6, used byte-for-byte
@@ -1199,64 +1287,91 @@ TITLE_OVERLAY = "image-6.png"
 #
 # We ship the artwork plus an OptiFine properties file. Everything here is
 # inert in vanilla -- the pack works identically with or without OptiFine.
-SKY_TOP = (79, 159, 216)
-SKY_MID = (140, 196, 232)
-SKY_HORIZON = (211, 232, 245)
+SKY_FACE_SIZE = 384
+
+# OptiFine / MCPatcher custom-sky format: one texture holding the six cube
+# faces in a 3 x 2 grid -- bottom, top, east / south, west, north.  The layout
+# was verified against Skyboxify's SkyPart.java (the Fabric mod that reads
+# OptiFine skies on 1.21+), which uses exactly these UV rectangles.
+SKY_FACES = ((("bottom"), (0, -1, 0), (0, 0, 1)),
+             (("top"), (0, 1, 0), (0, 0, -1)),
+             (("east"), (1, 0, 0), (0, 1, 0)),
+             (("south"), (0, 0, 1), (0, 1, 0)),
+             (("west"), (-1, 0, 0), (0, 1, 0)),
+             (("north"), (0, 0, -1), (0, 1, 0)))
 
 
-def build_sky_texture(size=(1024, 512)):
-    w, h = size
-    rng = np.random.default_rng(20260808)
+def _sky_panorama():
+    """image-11 as a 2:1 equirectangular panorama."""
+    pano = Image.open(UPLOADS / "image-11.png").convert("RGB")
+    return pano.resize((2048, 1024), Image.Resampling.LANCZOS)
 
-    # soft vertical gradient: natural blue -> pale icy blue at the horizon
-    y = np.linspace(0.0, 1.0, h, dtype=np.float32)[:, None]
-    top = np.array(SKY_TOP, np.float32)
-    mid = np.array(SKY_MID, np.float32)
-    hor = np.array(SKY_HORIZON, np.float32)
-    t1 = min(1.0, 0.55)
-    grad = np.where(y < t1,
-                    top + (mid - top) * (y / t1),
-                    mid + (hor - mid) * ((y - t1) / (1 - t1)))
-    grad = np.repeat(grad[:, None, :], w, axis=1)
 
-    # soft clouds: low-frequency value noise, feathered (no hard pixel edges)
-    small = rng.random((h // 32, w // 32)).astype(np.float32)
-    n = np.array(Image.fromarray((small * 255).astype(np.uint8), "L").resize(
-        (w, h), Image.Resampling.BICUBIC), dtype=np.float32) / 255.0
-    n = np.array(Image.fromarray((n * 255).astype(np.uint8), "L").filter(
-        ImageFilter.GaussianBlur(9)), dtype=np.float32) / 255.0
-    n = (n - n.min()) / max(n.max() - n.min(), 1e-6)
+def _sample_equirect(src, u, v):
+    h, w, _ = src.shape
+    x = (u % 1.0) * w - 0.5
+    y = np.clip(v, 0.0, 1.0) * (h - 1)
+    x0 = np.floor(x).astype(np.int32)
+    y0 = np.clip(np.floor(y).astype(np.int32), 0, h - 2)
+    fx = (x - x0)[..., None]
+    fy = (y - y0)[..., None]
+    x0 %= w
+    x1 = (x0 + 1) % w
+    y1 = y0 + 1
+    a = src[y0, x0] * (1 - fx) + src[y0, x1] * fx
+    b = src[y1, x0] * (1 - fx) + src[y1, x1] * fx
+    return a * (1 - fy) + b * fy
 
-    band = np.exp(-((y - 0.42) ** 2) / (2 * 0.26 ** 2))       # clouds mid-sky
-    cover = np.clip((n - 0.52) / 0.30, 0, 1) * band
-    cover = cover ** 1.15
 
-    white = np.array([255, 255, 255], np.float32)
-    img = grad * (1 - cover[..., None]) + white * cover[..., None]
-    out = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), "RGB")
-    return out
+def _cube_face(src, forward, up):
+    n = SKY_FACE_SIZE
+    f = np.array(forward, np.float32)
+    up = np.array(up, np.float32)
+    r = np.cross(f, up)
+    r /= np.linalg.norm(r)
+    up = np.cross(r, f)
+    lin = (np.arange(n, dtype=np.float32) + 0.5) / n * 2.0 - 1.0
+    yy, xx = np.meshgrid(lin, lin, indexing="ij")
+    d = (f[None, None, :] + xx[..., None] * r[None, None, :]
+         - yy[..., None] * up[None, None, :])
+    d /= np.linalg.norm(d, axis=-1, keepdims=True)
+    az = np.arctan2(d[..., 0], -d[..., 2])
+    el = np.arcsin(np.clip(d[..., 1], -1, 1))
+    col = _sample_equirect(src, az / (2 * np.pi) + 0.5, 0.5 - el / np.pi)
+    # An equirect panorama degenerates at the poles (every direction collapses
+    # onto one row), which would smear the nebula into a wedge on the top and
+    # bottom faces.  Fading those towards empty space hides the pinch and keeps
+    # the sky seamless from any camera angle.
+    t = np.clip((np.abs(d[..., 1]) - 0.55) / 0.45, 0.0, 1.0)[..., None] ** 1.6
+    return col * (1.0 - t) + np.array((8, 11, 22), np.float32)[None, None, :] * t
+
+
+def build_sky_cubemap():
+    """Project the panorama onto a cube so the sky behaves like a real sky."""
+    src = np.asarray(_sky_panorama(), np.float32)
+    canvas = Image.new("RGB", (3 * SKY_FACE_SIZE, 2 * SKY_FACE_SIZE))
+    for idx, (_name, forward, up) in enumerate(SKY_FACES):
+        face = _cube_face(src, forward, up)
+        cx, cy = idx % 3, idx // 3
+        canvas.paste(Image.fromarray(np.clip(face, 0, 255).astype(np.uint8), "RGB"),
+                     (cx * SKY_FACE_SIZE, cy * SKY_FACE_SIZE))
+    return canvas
 
 
 def build_custom_sky():
-    sky = build_sky_texture()
-    # canonical artwork (usable by FabricSkyBoxes / Nuit configs)
-    env = STAGE / TEX / "environment"
-    env.mkdir(parents=True, exist_ok=True)
-    sky.save(env / "j7yx_sky.png")
-    # OptiFine "Custom Sky" -> always visible, no fade
-    of = STAGE / "assets/minecraft/optifine/sky/world0"
-    of.mkdir(parents=True, exist_ok=True)
-    sky.save(of / "sky1.png")
-    (of / "sky1.properties").write_text(
-        "# J7YX clean daytime sky -- OptiFine Custom Sky (world0 = Overworld)\n"
-        "# Always visible, no fade. Delete the optifine/ folder to disable.\n"
-        "source=./sky1.png\n"
-        "startFadeIn=-1\n"
-        "endFadeOut=-1\n"
-        "blend=alpha\n"
-        "speed=1.0\n"
-        "axis=0.0\n"
-    )
+    """Optional 3D sky.  Vanilla ignores these files, so the pack stays fully
+    valid without any mod; OptiFine or Skyboxify (Fabric) render the cubemap."""
+    sky = build_sky_cubemap()
+    props = ("# J7YX Ice-Blue Space -- OptiFine / MCPatcher custom sky\n"
+             "# world0 = Overworld.  Read by OptiFine and by Skyboxify (Fabric).\n"
+             "source=./sky1.png\n"
+             "blend=alpha\n"
+             "rotate=false\n")
+    for base in ("optifine/sky/world0", "mcpatcher/sky/world0"):
+        d = STAGE / "assets/minecraft" / base
+        d.mkdir(parents=True, exist_ok=True)
+        sky.save(d / "sky1.png")
+        (d / "sky1.properties").write_text(props)
 
 
 # --------------------------------------------------------------------------- #

@@ -7,7 +7,7 @@ Made by **PARZ1WAL**.
 
 | File | Description |
 |---|---|
-| `J7YX_100_Follower_Pack_1.21.11.zip` | Installable resource pack (**281 files**, ~1.5 MiB) — drop into `.minecraft/resourcepacks/`, do not unzip |
+| `J7YX_100_Follower_Pack_1.21.11.zip` | Installable resource pack (**282 files**, ~2.1 MiB) — drop into `.minecraft/resourcepacks/`, do not unzip |
 | `IMPLEMENTATION_PLAN.md` | Technical spec: colour system, feature details, verification, the pack/OptiFine/mod split |
 | `build_pack.py` | Deterministic generator — rebuilds every asset from the Vanilla 1.21.11 assets |
 | `preview_inventory.png` | Rendered preview of the finished inventory + Totem |
@@ -16,7 +16,10 @@ Made by **PARZ1WAL**.
 | `preview_blocks_p4.png` | The reworked blocks, each tiled 2×2 so the tiling seams are visible |
 | `preview_items_p4.png` | Netherite set, mace, elytra, wind charge, ender pearl, both golden apples |
 | `preview_apples.png` | Golden apple vs. enchanted golden apple (turquoise aura + J7YX signature crystal) |
-| `backup/J7YX_100_Follower_Pack_1.21.11_v4.zip` | Backup of the previous version (also in git history, `2139ad8`) |
+| `backup/J7YX_100_Follower_Pack_1.21.11_v5.zip` | Backup of the previous version |
+| `backup/J7YX_100_Follower_Pack_1.21.11_v4.zip` | Older backup (also in git history, `2139ad8`) |
+| `assets/minecraft/optifine/sky/world0/` | J7YX Ice-Blue Space cubemap (OptiFine / Skyboxify) — optional |
+| `assets/minecraft/mcpatcher/sky/world0/` | The same cubemap on the classic MCPatcher path |
 | `restore/v3/` | The exact v3 files that v5 rolls back to, kept so the build stays reproducible |
 
 ## Contents

@@ -1,19 +1,127 @@
 # J7YX 100 Follower Pack — Implementation Plan & Technical Specification
 
 **Target:** Minecraft Java Edition **1.21.11** (resource pack format `75.0`)
-**Deliverable:** `J7YX_100_Follower_Pack_1.21.11.zip` (281 files, ~1.5 MiB)
+**Deliverable:** `J7YX_100_Follower_Pack_1.21.11.zip` (282 files, ~2.1 MiB)
 **Generator:** `build_pack.py` (deterministic, re-runnable)
 **Creator credit:** Made by **PARZ1WAL**
-**Backup of the previous version:** `backup/J7YX_100_Follower_Pack_1.21.11_v4.zip`
-(also in git history, commit `2139ad8`)
+**Backups:** `backup/J7YX_100_Follower_Pack_1.21.11_v5.zip` (previous)
+and `backup/J7YX_100_Follower_Pack_1.21.11_v4.zip` (also in git history)
 
-> **v5 — correction pass, not a new pack.** §0 lists exactly what was rolled
-> back to v3 and what was redesigned. Everything from v4 that §0 does not name
-> is untouched, byte for byte (verified — see §0.7).
+> **v6 — reference pass.** §0 lists every file that changed against v5 and what
+> was verified untouched. Nothing outside that list was regenerated.
 
 ---
 
-## 0. Phase 5 — correction order (v4 → v5)
+## 0. Phase 6 — reference pass (v5 → v6)
+
+Directly on top of v5; only the points below changed. **20 files differ from
+v5 — 3 added, 2 removed, 17 changed** (full list in §0.9).
+
+### 0.1 Stone — brighter and calmer
+`STONE_AUTHOR = [(143,143,143),(148,148,148),(153,153,153)]`, one octave of a
+fine 12-cell lattice. Measured: **mean 147.5**, only three greys, max 153 — light,
+even, nowhere near white, still unmistakably Minecraft stone.
+
+### 0.2 Deepslate — all six faces
+The real bug behind "only one side looks changed": Vanilla's deepslate model is a
+`cube_column` — `deepslate` on the four **sides** and **`deepslate_top`** on the
+top and bottom. v5 only authored the side texture, so top and bottom silently
+stayed Vanilla. Now both are authored (`build_deepslate_top()` keeps the
+concentric ring of the Vanilla top). Side 60.4, top 60.6, stone 147.5 → clearly
+darker. All seven deepslate variants (bricks, cracked bricks, tiles, cracked
+tiles, polished, cobbled, chiseled) use the re-aligned palettes.
+
+### 0.3 Glint — the same design, a little more present
+The stripe design is untouched (`v = 1.10·b1 + 0.95·b2 + 0.46·o1 + 0.29·o2`,
+tint `(0.76, 0.90, 1.0)`). Measured against v5:
+item mean 49.7 → **53.9**, armour 49.5 → **53.3**, blue/red ratio 0.80 — a
+discreet ice-blue cast, no new pattern, no new animation.
+
+### 0.4 Custom sky — J7YX Ice-Blue Space
+image-11 is projected onto a **real cube** (gta 6 × 384² faces, perspective
+projection from a 2:1 equirectangular panorama), so the sky turns with the camera
+like a real sky instead of scrolling like a flat picture. The poles are faded
+into empty space so the equirectangular pinch cannot show up as a wedge.
+
+* **Without any mod:** the pack loads and behaves exactly as before. Vanilla has
+  no data-driven in-game sky, so nothing changes visually — verified: the pack has
+  no invalid file and no dependency.
+* **With OptiFine or Skyboxify (Fabric):** the cubemap is displayed.
+  Shipped twice — `assets/minecraft/optifine/sky/world0/` and
+  `assets/minecraft/mcpatcher/sky/world0/` — with `sky1.properties`
+  (`source=./sky1.png`, `blend=alpha`, `rotate=false`).
+  The **3 × 2 face layout** (bottom, top, east / south, west, north) is not a
+  guess: it was read out of Skyboxify's `SkyPart.java`.
+
+### 0.5 Respawn anchor — rebuilt from reference 5
+Reference 5 is a **soft 174 px render** (~8 700 unique colours per 16 px cell),
+so a literal pixel copy is physically impossible; the faces are a 16 × 16
+transcription of its design: grey frame, near-black navy body, grey arch
+moulding, cyan crystal in the arch, and a **connected** blue fracture web on the
+lower half (single-pixel strokes, thinned so no 2 × 2 blobs remain).
+
+Charge handling exactly as ordered:
+
+| state | sides | top | bottom |
+|---|---|---|---|
+| 0 charges | unlit variant of the same face | `respawn_anchor_top_off` | same bottom |
+| 1–4 charges | **one identical texture** (byte-identical files) | `respawn_anchor_top` | same bottom |
+
+The underside is one single texture, identical at every charge. The 32-frame
+animation is gone with it (see §0.8).
+
+### 0.6 Apples — image 2 and image 3
+* **Golden apple** — image-12's soft illustration transcribed to 16 × 16 on its
+  own 32 px art grid, stem redrawn by hand, snapped to the apple's nine tones.
+* **Enchanted golden apple** — same apple, and the **entire outer rim** replaced
+  by an even purple ramp (`#681c88 → #c45cdc`, brighter at the top, deeper at the
+  bottom) plus two discreet purple sheens. The stem keeps its brown. **No blue
+  crystal** any more — removed as ordered.
+* The plain apple and the OP gap are clearly different items.
+
+### 0.7 Glowstone
+**Image 6 was not in the upload** (only five of the six announced files arrived),
+so the designated reference for a 1:1 replacement is missing. The glowstone was
+instead rebuilt from the glowstone visible in **image-14**: a mosaic of blue
+panels (4/4/4 and 5/4/4 px, deliberately uneven) with darker seams, four fixed
+blues plus one highlight. As soon as image 6 arrives it can be dropped in 1:1.
+
+### 0.8 Anchor animation
+The v5 top was a 32-frame strip. The order says charges 1–4 must look **the
+same**, so the top is now a static 16 × 16 plate and the `.mcmeta` is gone.
+The blue fire is still animated (its 32-frame strip and `.mcmeta` are untouched).
+
+### 0.9 File diff v5 → v6
+
+**Added (3):** `textures/block/deepslate_top.png`,
+`mcpatcher/sky/world0/sky1.png`, `mcpatcher/sky/world0/sky1.properties`
+
+**Removed (2):** `textures/block/respawn_anchor_top.png.mcmeta`,
+`textures/environment/j7yx_sky.png` (an unused duplicate of the sky image)
+
+**Changed (17):** stone, deepslate, glowstone, the 5 anchor sides, anchor
+bottom, anchor top, anchor top_off, both apples, both glint files,
+`optifine/sky/world0/sky1.png`, `optifine/sky/world0/sky1.properties`
+
+**Verified untouched (27/27 byte-identical to v5):** dirt, coarse dirt, grass
+top/side/overlay, mace, all netherite tools, obsidian, end crystal, ender pearl,
+totem, trident, elytra, fire_0/1 + mcmeta, inventory, title screen, pack.png,
+wind charge, cobweb, glass, bedrock.
+
+### 0.10 What was tested / what was not
+
+*Tested on the files:* ZIP integrity, 282 entries, ZIP == staged folder,
+264 PNGs decode, every JSON/mcmeta parses, `pack.mcmeta` = format 75.0, anchor
+charge 1–4 byte-identical, anchor bottom single, both apples 16 × 16 and
+different, deepslate_top present, cubemap 1152 × 768 with properties beside it.
+
+*Not tested:* **no Minecraft client here — the pack was never launched in game.**
+Anything about how it looks in game, whether OptiFine/Skyboxify accept the sky
+on 1.21.11, and whether the anchor reads as intended at block scale is unverified.
+
+---
+
+## 0A. Phase 5 — correction order (v4 → v5)
 
 ### 0.1 Rolled back to the previous good version (v3)
 
