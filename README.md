@@ -1,7 +1,8 @@
 # AYNZ-Purple-Void-OBS
 
 **J7YX 100 Follower Pack** — Minecraft Java Edition **1.21.11** resource pack.
-Made by **PARZ1WAL**.
+Made by **PARZ1WAL**. Current build: **v7** (targeted pass on sky, stone,
+glowstone, both apples and the glint — everything else is byte-identical to v6).
 
 ## Deliverables
 
@@ -15,10 +16,13 @@ Made by **PARZ1WAL**.
 | `preview_anchor.png` | Respawn anchor — all five charge states, underside, unlit top and four frames of the animated top |
 | `preview_blocks_p4.png` | The reworked blocks, each tiled 2×2 so the tiling seams are visible |
 | `preview_items_p4.png` | Netherite set, mace, elytra, wind charge, ender pearl, both golden apples |
-| `preview_apples.png` | Golden apple vs. enchanted golden apple (turquoise aura + J7YX signature crystal) |
-| `backup/J7YX_100_Follower_Pack_1.21.11_v5.zip` | Backup of the previous version |
+| `preview_apples.png` | Golden apple vs. enchanted golden apple (v7: purple rim, brown stem) |
+| `preview_sky.png` | The custom sky cubemap — all six faces, as they sit in `sky1.png` |
+| `preview_blocks_p7.png` | Stone, glowstone, deepslate side and top (v7) |
+| `backup/J7YX_100_Follower_Pack_1.21.11_v6.zip` | Backup of the previous version |
+| `backup/J7YX_100_Follower_Pack_1.21.11_v5.zip` | Older backup |
 | `backup/J7YX_100_Follower_Pack_1.21.11_v4.zip` | Older backup (also in git history, `2139ad8`) |
-| `assets/minecraft/optifine/sky/world0/` | J7YX Ice-Blue Space cubemap (OptiFine / Skyboxify) — optional |
+| `assets/minecraft/optifine/sky/world0/` | J7YX Ice-Blue Space cubemap, 6 × 384 px faces (OptiFine / Skyboxify) |
 | `assets/minecraft/mcpatcher/sky/world0/` | The same cubemap on the classic MCPatcher path |
 | `restore/v3/` | The exact v3 files that v5 rolls back to, kept so the build stays reproducible |
 
@@ -36,9 +40,11 @@ items *and* armour (re-authored: ~2.4× the bright coverage of v3, denser textur
 armour glint so it reads on worn armour in third person), blue-eyed Totem of Undying
 (exactly 8 pixels).
 
-**World** — clean near-uniform stone, a calm dark deepslate (fine steps, no
-patches), a calmer dirt and a grass block with a clean green→brown edge, a
-structured **ice-blue glowstone** (four fixed steps on a wrapping lump lattice),
+**World** — **stone** flattened to a near-uniform grey slab (one base tone plus
+two ±3 steps, every step isolated — no blobs, no white), a calm dark deepslate
+(fine steps, no patches, side and top kept distinct), a calmer dirt and a grass
+block with a clean green→brown edge, an **ice-blue glowstone** that is a literal
+16 × 16 transcription of the supplied reference (seven fixed blues),
 a **strictly mirror-symmetric custom respawn anchor** (7 faces + 32-frame animated
 top, five charge states that only ever get brighter), obsidian rolled back to the
 previous version, cleaned cobblestone/stone-brick families, bedrock with navy
@@ -46,13 +52,16 @@ details, glass with transparency intact, cleaner cobweb, icy End Crystal entity
 (held icon untouched).
 
 **Items** — full-length Vanilla swords and tools with subtle polish, netherite /
-mace / wind charge rolled back to the previous versions, trident, golden apple,
-**custom enchanted golden apple** (own texture + model override, turquoise outer
-aura and the **J7YX signature ice crystal**), icy XP bottle, brighter ender pearl,
+mace / wind charge rolled back to the previous versions, trident,
+**golden apple** and **enchanted golden apple** re-transcribed from the original
+references (same silhouette, warm gold body, brown stem; the enchanted one adds a
+closed purple rim, plus its own model override), icy XP bottle, brighter ender pearl,
 **elytra** in white/silver/ice (item, broken item and the entity wing texture).
 
 **Atmosphere** — the uploaded title artwork used **byte-for-byte** as the title
-background, reduced explosion particles, toned hit/crit particles.
+background, reduced explosion particles, toned hit/crit particles, and a
+**rebuilt custom sky** (dark space, ice-blue nebulae, even stars) that is
+seamless across all six cube faces.
 
 ## Explicitly not included
 
@@ -60,8 +69,11 @@ background, reduced explosion particles, toned hit/crit particles.
 * **Wool, ores, water, lava** — untouched by request.
 * **Block-break particle removal / crystal-only explosion culling** — not possible in a
   pure resource pack; §5–§6 of the implementation plan contain a concrete Fabric plan.
-* **Full custom sky** — needs OptiFine or FabricSkyBoxes; the artwork and an OptiFine
-  config are shipped in `optifine/sky/world0/` and `textures/environment/j7yx_sky.png`.
+* **The custom sky needs a skybox-capable client** — OptiFine, or Fabric with
+  Skyboxify. The cube map ships in `optifine/sky/world0/` (duplicated on the
+  MCPatcher path), so it works with the native OptiFine sky feature instead of a
+  mod being *required*; with a plain Vanilla client the pack simply shows the
+  Vanilla sky and everything else works unchanged.
 
 ## Build
 

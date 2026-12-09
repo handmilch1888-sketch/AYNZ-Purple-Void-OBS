@@ -436,7 +436,10 @@ DIRT_LEVELS = [(86, 62, 45), (101, 73, 52), (116, 84, 60), (130, 95, 68), (145, 
 
 # Phase 4 authored palettes (all centred on the Vanilla block's own average so
 # the rest of each block family still matches).
-STONE_AUTHOR = [(143, 143, 143), (148, 148, 148), (153, 153, 153)]
+# Phase 7: stone is now a near-flat slab.  One base tone plus two steps so
+# small that they only register as faint grain -- no blobs, no white, no
+# repeating pattern.
+STONE_AUTHOR = [(144, 144, 144), (147, 147, 147), (150, 150, 150)]
 DEEPSLATE_AUTHOR = [(54, 54, 60), (60, 60, 67), (66, 66, 74)]
 DIRT_AUTHOR = [(112, 80, 56), (118, 86, 61), (124, 92, 67)]
 GRASS_TOP_AUTHOR = [(133, 133, 133), (144, 144, 144), (156, 156, 156)]
@@ -455,30 +458,67 @@ GRASS_SIDE_DEPTH = [3, 2, 3, 3, 4, 1, 3, 2, 4, 3, 4, 3, 2, 3, 3, 2]
 # steps around each lump -> dark crevices, a medium body and tight highlights,
 # which is structured by construction instead of being noise.
 # (cx, cy, weight, peak level)
-# Glowstone: a mosaic of blue panels separated by darker seams, transcribed from
-# the glowstone visible in the reference screenshot (image-14).  Panels are
-# uneven (4/4/4 and 5/4/4 px) so the block does not read as a regular grid.
-GLOW_PAL = [(34, 74, 110), (58, 122, 168), (96, 170, 212),
-            (146, 208, 236), (190, 232, 250)]
-GLOW_XS = (0, 4, 8, 12, 16)
-GLOW_YS = (0, 5, 9, 13, 16)
-GLOW_LEVELS = ((2, 3, 2, 1), (3, 2, 3, 2), (2, 1, 3, 2), (1, 2, 2, 3))
+# Glowstone is a literal 16 x 16 transcription of the supplied reference
+# (image-8: 823 px art on a 16-cell grid, 51.4 px per cell).  Sampled at every
+# cell centre, then snapped to the seven blues the reference actually uses.
+GLOW_PAL = [(20, 28, 46), (32, 49, 75), (46, 81, 118), (70, 119, 159),
+            (137, 201, 236), (186, 227, 251), (232, 246, 254)]
+GLOW_ART = [
+    "4323234331065313",
+    "5433311312355434",
+    "1312100132114310",
+    "0003431236421123",
+    "2036553245532254",
+    "3245544234313564",
+    "3213443211123341",
+    "4231131331432113",
+    "5432310236541046",
+    "5331543235523214",
+    "3113431013413201",
+    "1001114521000110",
+    "0143125643125431",
+    "2465531431046531",
+    "2354332110213112",
+    "3143125400101003",
+]
 
 
 def build_glowstone_texture():
     img = np.zeros((16, 16, 3), np.uint8)
-    for ty in range(4):
-        for tx in range(4):
-            lvl = GLOW_LEVELS[ty][tx]
-            for y in range(GLOW_YS[ty], GLOW_YS[ty + 1]):
-                for x in range(GLOW_XS[tx], GLOW_XS[tx + 1]):
-                    v = lvl
-                    if y == GLOW_YS[ty] or x == GLOW_XS[tx]:
-                        v = max(0, lvl - 2)                 # seam
-                    elif y == GLOW_YS[ty + 1] - 1 or x == GLOW_XS[tx + 1] - 1:
-                        v = max(0, lvl - 1)                 # shaded edge
-                    img[y, x] = GLOW_PAL[v]
+    for y, row in enumerate(GLOW_ART):
+        for x, ch in enumerate(row):
+            img[y, x] = GLOW_PAL[int(ch)]
     return Image.fromarray(img, "RGB")
+
+
+def build_stone_texture():
+    """Near-uniform grey stone: a flat base with isolated, single-pixel grain.
+
+    Phase 7 asked for a truly clean stone instead of a recoloured Vanilla
+    texture, so the field is flattened: every pixel sits on the base tone
+    unless the hash puts a single, unconnected step one shade above or below.
+    """
+    dark, base, light = (0, 1, 2)
+    idx = np.full((16, 16), base, np.int8)
+    h = noise16(0x5701, 16, 1)
+    for y in range(16):
+        for x in range(16):
+            v = h[y, x]
+            if v > 0.90:
+                idx[y, x] = light
+            elif v < 0.15:
+                idx[y, x] = dark
+    # keep every step isolated: no two neighbours share a non-base tone
+    for y in range(16):
+        for x in range(16):
+            if idx[y, x] == base:
+                continue
+            for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                ny, nx = y + dy, x + dx
+                if 0 <= ny < 16 and 0 <= nx < 16 and idx[ny, nx] == idx[y, x]:
+                    if (ny, nx) > (y, x):
+                        idx[ny, nx] = base
+    return render_levels(idx, STONE_AUTHOR)
 
 
 def build_deepslate_top():
@@ -500,8 +540,7 @@ def build_blocks():
     # --- stone ---------------------------------------------------------- #
     # Authored, not re-quantised: near-uniform grey, three subtle steps and
     # zero isolated pixels (Phase 4, item 18).
-    save_img(authored_block(0x5701, STONE_AUTHOR, (0.40, 0.70), cells=12, octaves=1),
-             STAGE / out / "stone.png")
+    save_img(build_stone_texture(), STAGE / out / "stone.png")
     smooth = quantize_levels(load("textures/block/smooth_stone.png"),
                              [(120, 120, 120), (126, 126, 126), (132, 132, 132)])
     save_img(smooth, STAGE / out / "smooth_stone.png")
@@ -668,162 +707,91 @@ NETHERITE_ITEMS = [
 
 
 # --------------------------------------------------------------------------- #
-# Enchanted golden apple (includes the J7YX signature crystal)
+# Golden apple + enchanted golden apple (Bild 2 / Bild 3)
 # --------------------------------------------------------------------------- #
-# Richer six-step gold so the apple reads as "more valuable" than the plain one,
-# a few deliberate ice-blue accents, the bright outer effect around the whole
-# silhouette (recoloured from ice blue to turquoise, which sits between the gold
-# body and the icy pack palette) and -- bottom right -- the J7YX signature: a
-# four-pointed ice crystal.  That motif is intentional and stays exclusive to
-# this item.
-# The apple's own eight Vanilla tones, darkest -> brightest.  Keeping them makes
-# the enchanted apple stay as vivid as the plain one; the stepping only removes
-# noise and gives clean, deliberate shading bands.
-GOLD8 = [(84, 18, 9), (117, 40, 2), (178, 100, 17), (219, 162, 19),
-         (236, 203, 69), (234, 238, 87), (246, 248, 146), (254, 255, 230)]
-SIGNATURE_TIPS = (238, 246, 253)      # silver-white
-SIGNATURE_ICE = (86, 198, 238)        # ice-blue core
-SIGNATURE_ARM = (168, 226, 246)
-RIM_TOP = (58, 226, 206)              # turquoise, lit side
-RIM_BOTTOM = (16, 150, 138)           # turquoise, shaded side
-SIGNATURE_CELLS = [(11, 10, "tip"), (10, 11, "arm"), (11, 11, "core"),
-                   (12, 11, "arm"), (11, 12, "tip")]
-ICE_ACCENTS = [(3, 11), (4, 12), (6, 13)]   # lower-left edge, subtle
-
-
-def build_enchanted_apple():
-    src = load("textures/item/golden_apple.png").convert("RGBA")
-    alpha = np.array(src.getchannel("A"))
-    solid = alpha > 0
-
-    # body: the v4 gold ramp (which was liked), plus one extra bright step so the
-    # apple carries more detail than before
-    arr = np.array(stepped_palette(
-        src, GOLD8, (0.08, 0.22, 0.40, 0.58, 0.74, 0.87, 0.95),
-        median=3)).astype(np.int16)
-    src_lum = np.array(src.convert("L")).astype(np.float32)
-    silver = solid & (src_lum >= np.quantile(src_lum[solid], 0.975))
-    arr[silver, :3] = (216, 226, 238)                   # silver top core
-
-    # deliberate ice-blue accents on the lower-left edge
-    for x, y in ICE_ACCENTS:
-        if solid[y, x]:
-            arr[y, x, :3] = (150, 216, 244)
-
-    # J7YX signature crystal, bottom right
-    for x, y, kind in SIGNATURE_CELLS:
-        if solid[y, x]:
-            arr[y, x, :3] = SIGNATURE_TIPS if kind == "tip" else (
-                SIGNATURE_ICE if kind == "core" else SIGNATURE_ARM)
-
-    # outer effect: a 1 px aura just OUTSIDE the silhouette, so the apple keeps
-    # its own dark outline and the aura still frames the whole item
-    p = np.pad(solid, 1, mode="constant", constant_values=False)
-    around = np.zeros_like(solid)
-    for dy, dx in ((0, 1), (2, 1), (1, 0), (1, 2)):
-        around |= p[dy:dy + 16, dx:dx + 16]
-    halo = around & ~solid
-    ys = np.arange(16, dtype=np.float32)[:, None].repeat(16, axis=1)
-    t = np.clip(ys / 15.0, 0, 1)[..., None]
-    rim = (np.array(RIM_TOP, dtype=np.float32)[None, None, :] * (1 - t)
-           + np.array(RIM_BOTTOM, dtype=np.float32)[None, None, :] * t)
-    out = np.dstack([arr[..., :3], alpha[..., None].astype(np.int16)])
-    out[halo, :3] = np.clip(rim[halo], 0, 255).astype(np.int16)
-    out[halo, 3] = 255
-    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), "RGBA")
-
-
-
-# --------------------------------------------------------------------------- #
-# Golden apple + enchanted golden apple (image-12 / image-13)
-# --------------------------------------------------------------------------- #
-# image-12 is a soft 1024 px illustration with ~8 700 unique colours per 16 px
-# cell, so a literal pixel copy is impossible; the art below is a 16 x 16
-# transcription sampled on the illustration's own 32 px art grid (stem re-drawn
-# by hand) and snapped to the apple's nine tones.
-APPLE_ART = [
+# The references are 1024 px illustrations on a 40-cell art grid, so they are
+# first reduced to their true 16 x 16 silhouette (area coverage of every 2.5 x
+# 2.5 cell block) and then shaded by hand in seven gold steps.  Nothing is
+# generated randomly: every pixel below is deliberate.
+#
+# Silhouette (from the references): body rows 4-13, columns 2-13, stem 2 px
+# wide rising to the upper right out of a notch in the top edge.
+GOLD_ART = [
     "................",
-    "..........S.....",
+    "................",
     ".........Ss.....",
-    "........Sd......",
-    "......993499....",
-    "....99122349....",
-    "...9211123459...",
-    "...9211123459...",
-    "...9322234459...",
-    "...9333334559...",
-    "....94444559....",
-    "....94445559....",
-    ".....055550.....",
-    "......0000......",
+    "........Ss......",
+    ".....###s###....",
+    "....########....",
+    "...##########...",
+    "...##########...",
+    "...##########...",
+    "...##########...",
+    "...##########...",
+    "....########....",
+    "....########....",
+    ".....######.....",
     "................",
     "................",
 ]
-APPLE_PAL = {"1": (254, 252, 211), "2": (253, 238, 140), "3": (249, 227, 92),
-             "4": (245, 211, 52), "5": (242, 199, 13), "6": (236, 179, 8),
-             "7": (228, 157, 2), "8": (205, 126, 3), "9": (172, 92, 5),
-             "0": (128, 65, 6), "d": (94, 45, 5), "S": (160, 97, 25),
-             "s": (123, 61, 9)}
-# Purple rim for the OP gap, dark -> bright, plus one soft inner sheen.
-PURPLE_RIM = [(104, 28, 136), (140, 45, 172), (170, 62, 198), (196, 92, 220)]
-PURPLE_SHEEN = (215, 155, 234)
+# Seven deliberate gold steps: white-hot core, yellow body, amber rim.
+GOLD_PAL = [(253, 240, 158), (249, 220, 80), (245, 199, 30), (236, 176, 10),
+            (216, 138, 8), (188, 104, 8)]
+STEM_PAL = {"S": (186, 116, 40), "s": (126, 64, 12), "d": (98, 46, 6)}
+# Purple rim of the enchanted apple, bright -> deep.  It stays violet all the
+# way down: no black may ever appear where the purple rim belongs.
+PURPLE_RIM = [(206, 110, 226), (184, 80, 204), (160, 52, 180),
+              (136, 36, 158), (114, 24, 134)]
+# Shading model, matched against Bild 2/3: a round body lit from the upper left
+# with a tight specular core, every edge pixel one step darker.
+APPLE_LIGHT = (5.2, 6.8, 6.6, 7.0, 4.6, 1.15)   # cx, cy, rx, ry, scale, gamma
+APPLE_GLINT = (5.6, 7.0, 1.6, 2.8)               # hx, hy, core radius, halo
 
 
-def _apple_grid():
-    return [list(r) for r in APPLE_ART]
+def _apple_mask(art, y, x):
+    return 0 <= x < 16 and 0 <= y < 16 and art[y][x] != "."
 
 
 def build_golden_apple():
+    """Plain golden apple: warm gold, bright core, no purple anywhere."""
+    cx, cy, rx, ry, scale, gamma = APPLE_LIGHT
+    hx, hy, hr1, hr2 = APPLE_GLINT
     img = np.zeros((16, 16, 4), np.uint8)
-    for y, row in enumerate(APPLE_ART):
-        for x, ch in enumerate(row):
+    for y in range(16):
+        for x in range(16):
+            ch = GOLD_ART[y][x]
             if ch == ".":
                 continue
-            img[y, x, :3] = APPLE_PAL[ch]
             img[y, x, 3] = 255
+            if ch in STEM_PAL:
+                img[y, x, :3] = STEM_PAL[ch]
+                continue
+            d = np.hypot((x - cx) / rx, (y - cy) / ry)
+            idx = int(np.clip(round((d ** gamma) * scale), 0, len(GOLD_PAL) - 1))
+            gl = np.hypot(x - hx, y - hy)
+            if gl <= hr1:
+                idx = 0
+            elif gl <= hr2:
+                idx = min(idx, 1)
+            if any(not _apple_mask(GOLD_ART, y + dy, x + dx)
+                   for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                idx = min(len(GOLD_PAL) - 1, idx + 1)
+            img[y, x, :3] = GOLD_PAL[idx]
     return Image.fromarray(img, "RGBA")
 
 
 def build_enchanted_apple():
-    """Golden apple with the dark rim replaced by the reference's purple edge."""
-    g = _apple_grid()
-    # the stem keeps its own brown -- only the apple's outer edge turns purple
-    for y in range(0, 4):
-        for x in range(16):
-            if g[y][x] in "Ss":
-                g[y][x] = "~"
-    def solid(x, y):
-        return 0 <= x < 16 and 0 <= y < 16 and g[y][x] != "."
-    edge = set()
+    """Same apple, closed purple rim all round, stem stays brown."""
+    img = np.array(build_golden_apple())
     for y in range(16):
         for x in range(16):
-            if not solid(x, y):
+            ch = GOLD_ART[y][x]
+            if ch == "." or ch in STEM_PAL:
                 continue
-            if any(not solid(x + dx, y + dy)
-                   for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
-                edge.add((x, y))
-    img = np.zeros((16, 16, 4), np.uint8)
-    for y in range(16):
-        for x in range(16):
-            ch = g[y][x]
-            if ch == ".":
-                continue
-            if ch == "~":
-                img[y, x, :3] = APPLE_PAL["S" if y < 3 else "s"]
-                img[y, x, 3] = 255
-                continue
-            if (x, y) in edge:
-                # brighter at the top, deeper at the bottom
-                t = y / 15.0
-                idx = 3 - int(round(t * 3))
-                img[y, x, :3] = PURPLE_RIM[max(0, min(3, idx))]
-            else:
-                img[y, x, :3] = APPLE_PAL[ch]
-            img[y, x, 3] = 255
-    # one subtle purple sheen low on the right, as in image-13
-    for x, y in ((10, 10), (9, 11)):
-        if solid(x, y):
-            img[y, x, :3] = PURPLE_SHEEN
+            if any(not _apple_mask(GOLD_ART, y + dy, x + dx)
+                   for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                t = np.clip((y - 4) / 9.0 * 0.72 + (x - 2) / 11.0 * 0.28, 0, 1)
+                img[y, x, :3] = PURPLE_RIM[int(round(t * (len(PURPLE_RIM) - 1)))]
     return Image.fromarray(img, "RGBA")
 
 
@@ -960,7 +928,8 @@ def build_glint(size=128, period=48.0):
     b1, b2 = bands(((x + y) % period) / period)
     p2 = period * 1.37
     o1, o2 = bands(((x * 0.55 - y) % p2) / p2)
-    v = 1.10 * b1 + 0.95 * b2 + 0.46 * o1 + 0.29 * o2
+    # Phase 7: same design, ~10 % brighter overall so it reads on dark items
+    v = 1.22 * b1 + 1.06 * b2 + 0.52 * o1 + 0.33 * o2
 
     # additive-friendly: black where there is no glint.  Phase 6: the design is
     # untouched, only slightly brighter with a discreet ice-blue cast.
@@ -1293,18 +1262,77 @@ SKY_FACE_SIZE = 384
 # faces in a 3 x 2 grid -- bottom, top, east / south, west, north.  The layout
 # was verified against Skyboxify's SkyPart.java (the Fabric mod that reads
 # OptiFine skies on 1.21+), which uses exactly these UV rectangles.
-SKY_FACES = ((("bottom"), (0, -1, 0), (0, 0, 1)),
-             (("top"), (0, 1, 0), (0, 0, -1)),
-             (("east"), (1, 0, 0), (0, 1, 0)),
-             (("south"), (0, 0, 1), (0, 1, 0)),
-             (("west"), (-1, 0, 0), (0, 1, 0)),
-             (("north"), (0, 0, -1), (0, 1, 0)))
+SKY_FACES = (("bottom", (0, -1, 0), (0, 0, 1)),
+             ("top", (0, 1, 0), (0, 0, -1)),
+             ("east", (1, 0, 0), (0, 1, 0)),
+             ("south", (0, 0, 1), (0, 1, 0)),
+             ("west", (-1, 0, 0), (0, 1, 0)),
+             ("north", (0, 0, -1), (0, 1, 0)))
 
 
-def _sky_panorama():
-    """image-11 as a 2:1 equirectangular panorama."""
-    pano = Image.open(UPLOADS / "image-11.png").convert("RGB")
-    return pano.resize((2048, 1024), Image.Resampling.LANCZOS)
+SKY_ZENITH = (11, 17, 32)
+SKY_HORIZON = (26, 38, 62)
+SKY_NADIR = (9, 13, 24)
+
+
+def _sky_base():
+    """Deterministic deep-space base: vertical gradient plus a star field.
+
+    This exists so the sky can never fall back to black.  The reference artwork
+    has genuinely black patches; overlaying it directly produced large black
+    holes in game, so the artwork is screened on top of this base instead.
+    """
+    w, h = 2048, 1024
+    y = np.linspace(0.0, 1.0, h, dtype=np.float32)[:, None]
+    zen = np.array(SKY_ZENITH, np.float32)
+    hor = np.array(SKY_HORIZON, np.float32)
+    nad = np.array(SKY_NADIR, np.float32)
+    top = zen + (hor - zen) * (y / 0.5)
+    bot = hor + (nad - hor) * ((y - 0.5) / 0.5)
+    img = np.where(y < 0.5, top, bot)
+    img = np.repeat(img[:, None, :], w, axis=1)
+
+    rng = np.random.default_rng(20261208)
+    for _ in range(1400):
+        sx = int(rng.integers(0, w))
+        sy = int(rng.integers(int(h * 0.06), int(h * 0.94)))
+        # compensate the equirect stretch so stars stay round near the poles
+        lat = (sy / h - 0.5) * np.pi
+        wgt = 1.0 / max(np.cos(lat), 0.18)
+        br = float(rng.uniform(0.35, 1.0))
+        rad = 1 if br < 0.8 else 2
+        tw = max(1, int(round(rad * wgt)))
+        for dy in range(-rad + 1, rad):
+            for dx in range(-tw + 1, tw):
+                yy = min(max(sy + dy, 0), h - 1)
+                xx = (sx + dx) % w
+                v = np.array(img[yy, xx], np.float32) + np.array([210, 226, 248], np.float32) * br
+                img[yy, xx] = np.minimum(v, 255)
+    return img
+
+
+def _depinch(src):
+    """Collapse the polar rows of an equirect panorama to their zonal mean.
+
+    Near the poles every azimuth maps to a single row, so whatever the artwork
+    has there gets stretched into a radial wedge.  Replacing the top and bottom
+    bands with their average colour (faded in over the band) removes the wedge
+    while keeping the local brightness, so no seam appears at the face borders.
+    """
+    h = src.shape[0]
+    out = src.copy()
+    span = max(2, int(h * 0.16))
+    tops = np.arange(span)
+    bots = np.arange(h - span, h)
+    top_col = src[tops].reshape(-1, 3).mean(0)
+    bot_col = src[bots].reshape(-1, 3).mean(0)
+    for rows, col, flip in ((tops, top_col, True), (bots, bot_col, False)):
+        for i, r in enumerate(rows):
+            raw = i / (span - 1)
+            w = raw if flip else 1.0 - raw      # 1.0 at the very pole row
+            w = w * w * (3 - 2 * w)
+            out[r] = src[r] * (1 - w) + col * w
+    return out, top_col, bot_col
 
 
 def _sample_equirect(src, u, v):
@@ -1323,7 +1351,32 @@ def _sample_equirect(src, u, v):
     return a * (1 - fy) + b * fy
 
 
-def _cube_face(src, forward, up):
+def _pole_cap(seed, base_rgb):
+    """Star field drawn directly in face space.
+
+    An equirect panorama degenerates at the poles: every azimuth collapses onto
+    one row, which smears the artwork into a dark wedge on the top and bottom
+    faces.  Painting those caps in face space instead keeps the sky seamless.
+    """
+    n = SKY_FACE_SIZE
+    rng = np.random.default_rng(seed)
+    cap = np.zeros((n, n, 3), np.float32)
+    cap[:] = np.array(base_rgb, np.float32)
+    for _ in range(int(n * n * 0.006)):
+        x = int(rng.integers(0, n))
+        y = int(rng.integers(0, n))
+        br = float(rng.uniform(0.25, 1.0))
+        add = np.array([210, 226, 248], np.float32) * br
+        cap[y, x] = np.minimum(cap[y, x] + add, 255)
+        if br > 0.85:
+            for dy, dx in ((0, 1), (1, 0), (-1, 0), (0, -1)):
+                yy, xx = y + dy, x + dx
+                if 0 <= yy < n and 0 <= xx < n:
+                    cap[yy, xx] = np.minimum(cap[yy, xx] + add * 0.45, 255)
+    return cap
+
+
+def _cube_face(src, forward, up, cap_top=None, cap_bot=None):
     n = SKY_FACE_SIZE
     f = np.array(forward, np.float32)
     up = np.array(up, np.float32)
@@ -1338,23 +1391,33 @@ def _cube_face(src, forward, up):
     az = np.arctan2(d[..., 0], -d[..., 2])
     el = np.arcsin(np.clip(d[..., 1], -1, 1))
     col = _sample_equirect(src, az / (2 * np.pi) + 0.5, 0.5 - el / np.pi)
-    # An equirect panorama degenerates at the poles (every direction collapses
-    # onto one row), which would smear the nebula into a wedge on the top and
-    # bottom faces.  Fading those towards empty space hides the pinch and keeps
-    # the sky seamless from any camera angle.
-    t = np.clip((np.abs(d[..., 1]) - 0.55) / 0.45, 0.0, 1.0)[..., None] ** 1.6
-    return col * (1.0 - t) + np.array((8, 11, 22), np.float32)[None, None, :] * t
+    if cap_top is not None:
+        # The blend weight depends only on the view direction, so neighbouring
+        # faces agree exactly on the shared border and no seam can appear.
+        t = np.clip((np.abs(d[..., 1]) - 0.55) / 0.38, 0.0, 1.0)
+        t = (t * t * (3 - 2 * t))[..., None]         # smoothstep
+        cap = np.where(d[..., 1:2] > 0, cap_top, cap_bot)
+        col = col * (1 - t) + cap * t
+    return col
 
 
 def build_sky_cubemap():
-    """Project the panorama onto a cube so the sky behaves like a real sky."""
-    src = np.asarray(_sky_panorama(), np.float32)
+    """Project the artwork onto a real cube so the sky turns with the camera."""
+    base = _sky_base()
+    art = Image.open(UPLOADS / "image-11.png").convert("RGB").resize(
+        (2048, 1024), Image.Resampling.LANCZOS)
+    ara = np.asarray(art, np.float32)
+    # screen blend: the artwork's bright nebulae win, its black patches fall back
+    # to the star base, so no face can ever be pure black
+    src = 255.0 - (255.0 - base) * (255.0 - ara) / 255.0
     canvas = Image.new("RGB", (3 * SKY_FACE_SIZE, 2 * SKY_FACE_SIZE))
-    for idx, (_name, forward, up) in enumerate(SKY_FACES):
-        face = _cube_face(src, forward, up)
-        cx, cy = idx % 3, idx // 3
+    src, top_col, bot_col = _depinch(src)
+    cap_top = _pole_cap(0x5C1, top_col)
+    cap_bot = _pole_cap(0x9A7, bot_col)
+    for idx, (name, forward, up) in enumerate(SKY_FACES):
+        face = _cube_face(src, forward, up, cap_top, cap_bot)
         canvas.paste(Image.fromarray(np.clip(face, 0, 255).astype(np.uint8), "RGB"),
-                     (cx * SKY_FACE_SIZE, cy * SKY_FACE_SIZE))
+                     ((idx % 3) * SKY_FACE_SIZE, (idx // 3) * SKY_FACE_SIZE))
     return canvas
 
 

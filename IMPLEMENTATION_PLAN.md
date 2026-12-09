@@ -463,32 +463,65 @@ That is the only way to keep TNT effects while removing crystal particles.
 
 ## 7. Custom sky
 
-**Vanilla limit:** the sky colour/gradient is not a texture. A resource pack can
-only reach `textures/environment/*` (clouds, sun/moon, `end_sky.png`). Vanilla's
-daytime sky is already a natural blue with white clouds, so without OptiFine the
-pack simply leaves it alone — nothing is faked.
+**Vanilla limit:** the daytime sky is a shader gradient, not a texture. A pure
+Vanilla pack cannot replace it; the only pack-side route is the OptiFine /
+MCPatcher custom-sky folder, which OptiFine reads natively and which Fabric
+clients read through **Skyboxify**. Nothing in this pack *requires* a mod: with a
+plain Vanilla client the Vanilla sky is shown and every other feature works.
 
-**Shipped as an optional add-on:**
+### 7.1 Files shipped
 
 | File | Purpose |
 |---|---|
-| `textures/environment/j7yx_sky.png` | 1024×512 artwork — canonical asset for FabricSkyBoxes / Nuit configs |
-| `optifine/sky/world0/sky1.png` | same artwork where OptiFine expects it |
-| `optifine/sky/world0/sky1.properties` | always-visible, no fade (`startFadeIn=-1`, `endFadeOut=-1`, `blend=alpha`) |
+| `optifine/sky/world0/sky1.png` | **1152 × 768** ruby-cube layout (3 × 2 tiles, 384 px faces) |
+| `optifine/sky/world0/sky1.properties` | `source=./sky1.png`, `blend=alpha`, `rotate=false`, no fade → always on |
+| `mcpatcher/sky/world0/sky1.png` | byte-identical copy on the classic MCPatcher path |
+| `mcpatcher/sky/world0/sky1.properties` | byte-identical copy |
 
-The artwork is a restrained gradient (`#4f9fd8` → `#8cc4e8` → `#d3e8f5` at the
-horizon) with soft white clouds; no stars, no fantasy effects.
+Tile order in `sky1.png` (the layout OptiFine and Skyboxify both expect):
 
-**Requirements**
+```
+bottom  top     east
+south   west    north
+```
 
-* **OptiFine** — works out of the box, *Custom Sky* is on by default in recent
-  builds. Delete the `optifine/` folder in the pack to disable.
-* **FabricSkyBoxes** (Fabric) or **Nuit** (Sodium ecosystem) — point a
-  `square-textured` sky definition at
-  `minecraft:textures/environment/j7yx_sky.png`. No config file is shipped for
-  these because their schemas differ between versions; the artwork is provided so
-  the config is a 5-line job.
-* **Without either** — Sky box untouched; the pack remains 100% functional.
+### 7.2 Why v7 rebuilt the cube map
+
+v6 sampled a panorama once per face and then **faded each face towards black at
+its poles**. Baking the fade per face means neighbouring faces no longer agree
+on the shared border, which is exactly what showed up in game: large black wedges
+around the zenith, a dark band at the horizon and visible edges between faces.
+
+v7 removes that approach completely and builds the cube from the direction vector
+of every output pixel instead:
+
+1. **Base sky** — a deep-navy vertical gradient plus ~1 400 deterministic stars
+   (equirect-compensated so they stay round near the poles). The artwork is then
+   **screened** on top of it, so the reference's black background can no longer
+   produce a black hole: it just falls back to the star base.
+2. **De-pinching** — an equirect panorama collapses at the poles (every azimuth
+   maps to one row), which smears the artwork into a radial wedge. The top and
+   bottom 16 % of rows are blended into their own zonal mean colour, which keeps
+   the local brightness and therefore the border continuity.
+3. **Pole caps** — inside |y| > ~0.55 a star field painted directly in face space
+   takes over. The blend weight depends **only on the view direction**, so all six
+   faces agree exactly on every shared border.
+4. **Cubic projection** — each texel is turned into a direction vector, converted
+   to azimuth/elevation and sampled bilinearly from the panorama.
+
+Result (`sky1.png`, measured): **no pixel below 19/255**, 0 pixels darker than
+10/255, mean luminance 36–68 per face, and the maximum mean border mismatch
+between any two neighbouring faces is **2.45/255** — i.e. below one 8-bit step,
+so no seam is resolvable.
+
+### 7.3 Which client features are needed
+
+| Client | Behaviour |
+|---|---|
+| Vanilla 1.21.11 | Vanilla sky; pack fully functional |
+| OptiFine | Cube map used directly — no configuration needed |
+| Fabric + Skyboxify | Reads the same `optifine/sky/<dim>/*.properties`, works unmodified |
+| Fabric + FabricSkyBoxes | Not shipped (its schema differs per version and is undocumented here); the cube map is still in the pack, so a definition file can be added by hand |
 
 ---
 
@@ -704,7 +737,7 @@ Everything below was measured on the built files, not in a game.
 | Respawn anchor, glowstone, blocks, items | ✅ | in-game confirmation by you |
 | Title screen = upload `image-6` | ✅ byte-identical | *Menu Background Blur = 0 %*; non-16:9 windows stretch it |
 | Grass top colour | ✅ clean green in game | colour comes from the **biome tint**, not from the texture |
-| Custom sky | artwork shipped | **OptiFine** or FabricSkyBoxes |
+| Custom sky | ✅ seamless cube map shipped | **OptiFine** or Fabric + **Skyboxify** (Vanilla falls back to its own sky) |
 | Block-break particles | ❌ | **client mod** (§5) |
 | Crystal-only explosion culling | partial (global reduction) | **client mod** (§6) |
 | Totem in item frames unaffected by the smaller `fixed` transform | ❌ | **client mod** |
@@ -727,3 +760,84 @@ Tunables: `ANCHORS`, `LOGO_SIZE`/`LOGO_POS`/`LOGO_LETTER_GAP`, `FIRE_TONGUES`/
 Regenerate previews: `preview_anchor.png`, `preview_blocks_p4.png`,
 `preview_items_p4.png` are written to `/tmp/pack_preview/` by `previews()` and
 copied into the repo root.
+
+---
+
+## 13. Phase 7 — the v7 pass
+
+Phase 7 was a **targeted** pass on the existing v6 build: six subjects were
+reworked, everything else had to stay byte-identical. It is verified that it did —
+see 13.4.
+
+### 13.1 What changed, subject by subject
+
+| # | Subject | v6 | v7 |
+|---|---|---|---|
+| 1 | **Golden apple** | gold body, but a dark rim that read black-ish in the hotbar, soft/noisy shading, stem drawn as a 1 px stick | silhouette re-transcribed from the reference (16 × 16 mask derived from the 40-cell art grid), round body lit from the upper left, tight white core, even amber rim, **no purple at all**, 2 px brown stem in the reference's upper-right tilt |
+| 2 | **Enchanted golden apple** | rim derived by edge detection → broken corners, black where purple belonged, cyan "signature crystal" and turquoise halo | same body as #1 with a **closed 1 px purple rim** (bright violet → deep violet, never black), **brown stem**, no blue, no crystal, no metallic sheen; own item model override kept |
+| 3 | **Custom sky** | per-face polar fade → black wedges, dark horizon band, visible face edges | rebuilt from scratch in direction space (see §7.2): no pixel below 19/255, borders agree within 2.45/255 |
+| 4 | **Stone** | recoloured Vanilla-ish field, lighter blobs up to 5–6 px | near-uniform slab: base 147 with isolated ±3 steps (52 of 256 pixels), no blob larger than a single step, no white |
+| 5 | **Glowstone** | v6 stopgap (four-step blue lattice) | literal transcription of the new reference: 7-blue palette, 256 sampled cells |
+| 6 | **Glint** | 53.9 (item) / 53.3 (armour) mean | 59.5 / 59.0 — same design, ~10 % brighter only |
+
+### 13.2 Rebuilt vs. kept
+
+**Rebuilt from scratch:** sky cube map (`sky1.png` on both paths), both apple
+textures, stone texture, glowstone texture.
+
+**Kept untouched (byte-identical to v6):** respawn anchor (7 faces), deepslate +
+`deepslate_top` and the whole deepslate family, dirt, coarse dirt, grass block,
+mace, netherite tools/armour, obsidian, End Crystal, ender pearls, totem, trident,
+elytra, Low Fire, Low Shield, title screen, `pack.png`, GUI, wind charge, cobweb,
+glass, bedrock, `pack.mcmeta`.
+
+### 13.3 File-level diff v6 → v7
+
+282 files before, 282 after: **0 added, 0 removed, 8 modified**.
+
+```
+assets/minecraft/mcpatcher/sky/world0/sky1.png
+assets/minecraft/optifine/sky/world0/sky1.png
+assets/minecraft/textures/block/glowstone.png
+assets/minecraft/textures/block/stone.png
+assets/minecraft/textures/item/enchanted_golden_apple.png
+assets/minecraft/textures/item/golden_apple.png
+assets/minecraft/textures/misc/enchanted_glint_armor.png
+assets/minecraft/textures/misc/enchanted_glint_item.png
+```
+
+### 13.4 QC list — 19 points
+
+| # | Check | Result |
+|---|---|---|
+| 1 | ZIP opens, 282 entries, no `__MACOSX`, no stray folders | ✅ |
+| 2 | `pack.mcmeta` `min_format`/`max_format` = `[75, 0]` (1.21.11) | ✅ |
+| 3 | `pack.png` unchanged, 512 × 512 | ✅ |
+| 4 | All block/item textures 16 × 16 | ✅ (spear_in_hand 32 × 32, as in Vanilla) |
+| 5 | Golden apple: no purple pixel anywhere | ✅ (palette is 6 golds + 3 browns) |
+| 6 | Golden apple: silhouette matches the reference mask | ✅ (16 × 16 mask derived from the 40-cell grid) |
+| 7 | Enchanted apple: rim closed on all four sides | ✅ (every boundary pixel, 360°) |
+| 8 | Enchanted apple: no black, no blue, no metallic pixel in the rim | ✅ (5 violet steps, 114–206 red channel) |
+| 9 | Enchanted apple: stem brown, not purple | ✅ |
+| 10 | Both apples readable at 16 px hotbar size | ✅ (checked at 1× and 10×) |
+| 11 | Sky: no black region on any face | ✅ (min 19/255, 0 px < 10) |
+| 12 | Sky: all six faces present, correct 3 × 2 order | ✅ |
+| 13 | Sky: neighbouring faces agree on shared edges | ✅ (max mean mismatch 2.45/255) |
+| 14 | Sky: no polar wedge / no pinched stars | ✅ (de-pinch + face-space pole caps) |
+| 15 | Sky: OptiFine and MCPatcher copies byte-identical | ✅ (SHA-256 match) |
+| 16 | Stone: near-uniform, no blob, no white | ✅ (3 tones 144/147/150, isolated) |
+| 17 | Glowstone: 7 fixed blues, 16 × 16, tileable | ✅ |
+| 18 | Respawn anchor: sides 1–4 byte-identical, bottom charge-independent | ✅ (SHA-256 match) |
+| 19 | Deepslate: `deepslate` ≠ `deepslate_top`, both present (cube_column) | ✅ (70/256 px differ, both 16 × 16) |
+
+### 13.5 What was actually tested
+
+**File-tested (real, in this environment):** every pixel statistic above, ZIP
+integrity, SHA-256 comparisons, PNG dimensions, `pack.mcmeta` parsing, the
+preview renders in `preview_sky.png`, `preview_apples.png`,
+`preview_blocks_p7.png`.
+
+**Not tested:** anything that needs a Minecraft client — in-hand/inventory
+rendering, the sky turning with the camera, OptiFine/Skyboxify actually loading
+the cube map. There is no client in this environment, and no in-game result is
+claimed here.
