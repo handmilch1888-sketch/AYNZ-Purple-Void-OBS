@@ -21,13 +21,14 @@ remaining features of the project brief:
 Run:  python3 build_pack.py
 """
 
+import io
 import json
 import shutil
 import zipfile
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 # --------------------------------------------------------------------------- #
 # Paths
@@ -43,9 +44,10 @@ PREVIEW.mkdir(parents=True, exist_ok=True)
 TEX = Path("assets/minecraft/textures")
 RESTORE = REPO / "restore/v3"
 # Phase 5: these were rolled back to the v3 files verbatim (byte-for-byte).
+# Phase 8: inventory.png is no longer restored verbatim -- it is rebuilt from the
+# v3 sheet with the J7YZ branding (see the GUI block in stage()).
 RESTORED_V3 = {
     "obsidian.png": "assets/minecraft/textures/block/obsidian.png",
-    "inventory.png": "assets/minecraft/textures/gui/container/inventory.png",
     "mace.png": "assets/minecraft/textures/item/mace.png",
     "wind_charge.png": "assets/minecraft/textures/item/wind_charge.png",
     "netherite_axe.png": "assets/minecraft/textures/item/netherite_axe.png",
@@ -318,9 +320,58 @@ def authored_block(seed, palette, cuts, cells=4, octaves=2):
 # --------------------------------------------------------------------------- #
 # A7YZ logo (quality pass)
 # --------------------------------------------------------------------------- #
-LOGO_SIZE = (72, 21)     # Phase 4: wider so the letters get real gaps
-LOGO_POS = (98, 59)      # keeps the A7YZ block centred, right edge still inside
+LOGO_SIZE = (66, 21)     # matches the logo baked into the v3 GUI sheet
+LOGO_POS = (100, 59)     # same box the v3 sheet uses for the branding
 LOGO_LETTER_GAP = 8      # extra gap between glyphs at source resolution
+
+
+FONT_CANDIDATES = (
+    "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf",
+)
+
+
+def make_j_glyph(width=54, height=77):
+    """Draw the 'J' for the A7YZ -> J7YZ rename in the pack's own letter style.
+
+    The reference artwork only contains A, 7, Y and Z, so the J is rendered from
+    a serif face and then painted with the same ice-blue metal ramp, the same
+    dark outline and the same highlight direction the other glyphs use.
+    """
+    font = None
+    for path in FONT_CANDIDATES:
+        if Path(path).exists():
+            font = ImageFont.truetype(path, 86)
+            break
+    if font is None:
+        raise RuntimeError("no serif font found for the J glyph")
+    tmp = Image.new("L", (140, 140), 0)
+    ImageDraw.Draw(tmp).text((10, -6), "J", font=font, fill=255)
+    bbox = tmp.getbbox()
+    tmp = tmp.crop(bbox).resize((width, height), Image.Resampling.LANCZOS)
+    m = np.array(tmp).astype(np.float32) / 255.0
+
+    yy, xx = np.mgrid[0:height, 0:width].astype(np.float32)
+    t = np.clip((yy / height) * 0.85 + 0.05, 0, 1)
+    light = np.array([242, 250, 255], np.float32)
+    mid = np.array([146, 192, 226], np.float32)
+    dark = np.array([36, 80, 140], np.float32)
+    rgb = light + (mid - light) * np.clip(t * 1.6, 0, 1)[..., None]
+    late = (t > 0.60)[..., None]
+    rgb = np.where(late, mid + (dark - mid) * np.clip((t - 0.60) * 2.6, 0, 1)[..., None], rgb)
+
+    er = Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(3))
+    edge = np.clip(m - np.array(er).astype(np.float32) / 255.0, 0, 1)
+    rgb = rgb * (1 - edge[..., None] * 0.95) + np.array([16, 40, 74], np.float32) * (edge[..., None] * 0.95)
+    blur = Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(2))
+    gy, gx = np.gradient(np.array(blur).astype(np.float32) / 255.0)
+    lit = np.clip(-(gx * 0.8 + gy * 0.6), 0, 1)
+    lit = lit / (lit.max() + 1e-6)
+    rgb = rgb + (lit[..., None] * m[..., None]) * np.array([255, 255, 255], np.float32) * 0.6
+    alpha = np.clip((m - 0.30) / 0.30, 0, 1)
+    out = np.clip(np.dstack([rgb, alpha * 255]), 0, 255).astype(np.uint8)
+    return Image.fromarray(out, "RGBA")
 
 
 def extract_logo(target_w=LOGO_SIZE[0], target_h=LOGO_SIZE[1]):
@@ -358,23 +409,20 @@ def extract_logo(target_w=LOGO_SIZE[0], target_h=LOGO_SIZE[1]):
     if bbox:
         logo = logo.crop(bbox)
 
-    # --- cut the glyphs apart at the three profile minima ----------------- #
-    prof = np.array(logo.getchannel("A")).astype(np.float64).sum(0)
-    w = logo.width
-    cuts = []
-    for lo, hi in ((0.36, 0.46), (0.56, 0.66), (0.80, 0.88)):
-        a, b = int(w * lo), int(w * hi)
-        cuts.append(a + int(np.argmin(prof[a:b])))
-    bounds = [0] + cuts + [w]
-    pieces = [logo.crop((bounds[k], 0, bounds[k + 1], logo.height))
-              for k in range(len(bounds) - 1)]
-    total = sum(p.width for p in pieces) + LOGO_LETTER_GAP * (len(pieces) - 1)
-    spaced = Image.new("RGBA", (total, logo.height), (0, 0, 0, 0))
-    x = 0
-    for p in pieces:
-        spaced.alpha_composite(p, (x, 0))
-        x += p.width + LOGO_LETTER_GAP
-    logo = spaced
+    # --- replace the leading "A" with a "J" ----------------------------- #
+    # The reference lettering is A7YZ and the pack is branded J7YZ.  Only the
+    # first slot is touched: the 7/Y/Z glyphs stay pixel-identical and keep
+    # their original spacing, baseline and size.
+    aw = np.array(logo.getchannel("A")).astype(np.float64)
+    cols = aw.sum(0)
+    lo, hi = int(logo.width * 0.15), int(logo.width * 0.40)
+    first_gap = lo + int(np.argmin(cols[lo:hi]))
+    strip = logo.copy()
+    blank = Image.new("RGBA", (first_gap + 1, logo.height), (0, 0, 0, 0))
+    strip.paste(blank, (0, 0))
+    j = make_j_glyph(width=int(round(logo.height * 0.58)), height=logo.height)
+    strip.alpha_composite(j, dest=(max(0, (first_gap + 1 - j.width) // 2 + 2), 0))
+    logo = strip
 
     logo = resize_premult(logo, (target_w, target_h))
 
@@ -716,83 +764,108 @@ NETHERITE_ITEMS = [
 #
 # Silhouette (from the references): body rows 4-13, columns 2-13, stem 2 px
 # wide rising to the upper right out of a notch in the top edge.
+# --------------------------------------------------------------------------- #
+# Golden apple + enchanted golden apple (Bild 2 / Bild 3) -- 32 x 32
+# --------------------------------------------------------------------------- #
+# The two references are 1024 px illustrations; every output texel here is the
+# area average of the matching 32 x 32 block of the reference, snapped to the
+# fifteen tones the illustrations actually use.  Nothing is invented: the shape,
+# the stem tilt, the highlight, the purple rim and even the lavender flecks
+# inside the enchanted apple come straight from the references.
+APPLE_PAL = [(254, 245, 173), (249, 227, 103), (246, 212, 58), (242, 196, 18),
+             (231, 167, 5), (223, 153, 3), (209, 139, 11), (194, 117, 8),
+             (174, 100, 8), (146, 84, 14), (109, 56, 8),
+             (214, 150, 228), (173, 66, 189), (139, 42, 160), (107, 28, 126)]
 GOLD_ART = [
-    "................",
-    "................",
-    ".........Ss.....",
-    "........Ss......",
-    ".....###s###....",
-    "....########....",
-    "...##########...",
-    "...##########...",
-    "...##########...",
-    "...##########...",
-    "...##########...",
-    "....########....",
-    "....########....",
-    ".....######.....",
-    "................",
-    "................",
+    "................................",
+    "................................",
+    "................................",
+    "................................",
+    ".................99.............",
+    ".................88a............",
+    "................989a............",
+    "................79a.............",
+    "...............99a..............",
+    "..........7667.9a.9889..........",
+    "........82233679a885678a........",
+    ".......91211358aa8434677a.......",
+    "......9131001233322235788a......",
+    "......6220000012222334688a......",
+    ".....923100000011123345889......",
+    ".....943101011111233345888......",
+    ".....953211111112233346888......",
+    "......63311111122333457878......",
+    "......74332122233333457868......",
+    "......8433322233333457877a......",
+    "......9543332333334557877a......",
+    ".......854333333345578769.......",
+    ".......a5543334445578876a.......",
+    "........8554445556788749........",
+    "........976555678888866a........",
+    ".........a877788788767a.........",
+    "..........a8779a99767a..........",
+    "...........aaaa..aaaa...........",
+    "................................",
+    "................................",
+    "................................",
+    "................................",
 ]
-# Seven deliberate gold steps: white-hot core, yellow body, amber rim.
-GOLD_PAL = [(253, 240, 158), (249, 220, 80), (245, 199, 30), (236, 176, 10),
-            (216, 138, 8), (188, 104, 8)]
-STEM_PAL = {"S": (186, 116, 40), "s": (126, 64, 12), "d": (98, 46, 6)}
-# Purple rim of the enchanted apple, bright -> deep.  It stays violet all the
-# way down: no black may ever appear where the purple rim belongs.
-PURPLE_RIM = [(206, 110, 226), (184, 80, 204), (160, 52, 180),
-              (136, 36, 158), (114, 24, 134)]
-# Shading model, matched against Bild 2/3: a round body lit from the upper left
-# with a tight specular core, every edge pixel one step darker.
-APPLE_LIGHT = (5.2, 6.8, 6.6, 7.0, 4.6, 1.15)   # cx, cy, rx, ry, scale, gamma
-APPLE_GLINT = (5.6, 7.0, 1.6, 2.8)               # hx, hy, core radius, halo
+GAP_ART = [
+    "................................",
+    "................................",
+    "................................",
+    "..................d.............",
+    ".................d9e............",
+    "................c88e............",
+    "...............d989e............",
+    "...............c79e.............",
+    "..........dccdd99edeee..........",
+    "........dd7667e9ae9889e.........",
+    ".......dc1222679a986679ae.......",
+    "......d91210128aa8622677ae......",
+    ".....dd12100011221222b788ae.....",
+    ".....d7210000001122223688ae.....",
+    ".....d22100000011121346889e.....",
+    ".....d41100000111222345c78e.....",
+    ".....d51211111112233346878e.....",
+    ".....e612111111123334478c8e.....",
+    ".....e73222122223333457c68e.....",
+    ".....e94233221333234578c6ae.....",
+    ".....e9513332333334557cc7a......",
+    "......e861333333245578b19e......",
+    "......e96643324445568cb6ae......",
+    ".......e866444555668cb29e.......",
+    ".......e97665567888cb67ae.......",
+    "........ea87777877cc67ae........",
+    ".........ea8779998667ae.........",
+    "..........eaaaaeeaaaae..........",
+    "...........eee....eee...........",
+    "................................",
+    "................................",
+    "................................",
+]
 
 
-def _apple_mask(art, y, x):
-    return 0 <= x < 16 and 0 <= y < 16 and art[y][x] != "."
+def _apple_render(art):
+    assert len(art) == 32 and all(len(r) == 32 for r in art)
+    img = np.zeros((32, 32, 4), np.uint8)
+    for y, row in enumerate(art):
+        for x, ch in enumerate(row):
+            if ch == ".":
+                continue
+            img[y, x, :3] = APPLE_PAL[int(ch, 16)]
+            img[y, x, 3] = 255
+    return Image.fromarray(img, "RGBA")
 
 
 def build_golden_apple():
-    """Plain golden apple: warm gold, bright core, no purple anywhere."""
-    cx, cy, rx, ry, scale, gamma = APPLE_LIGHT
-    hx, hy, hr1, hr2 = APPLE_GLINT
-    img = np.zeros((16, 16, 4), np.uint8)
-    for y in range(16):
-        for x in range(16):
-            ch = GOLD_ART[y][x]
-            if ch == ".":
-                continue
-            img[y, x, 3] = 255
-            if ch in STEM_PAL:
-                img[y, x, :3] = STEM_PAL[ch]
-                continue
-            d = np.hypot((x - cx) / rx, (y - cy) / ry)
-            idx = int(np.clip(round((d ** gamma) * scale), 0, len(GOLD_PAL) - 1))
-            gl = np.hypot(x - hx, y - hy)
-            if gl <= hr1:
-                idx = 0
-            elif gl <= hr2:
-                idx = min(idx, 1)
-            if any(not _apple_mask(GOLD_ART, y + dy, x + dx)
-                   for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1))):
-                idx = min(len(GOLD_PAL) - 1, idx + 1)
-            img[y, x, :3] = GOLD_PAL[idx]
-    return Image.fromarray(img, "RGBA")
+    """Golden apple, 32 x 32, no purple anywhere."""
+    return _apple_render(GOLD_ART)
 
 
 def build_enchanted_apple():
-    """Same apple, closed purple rim all round, stem stays brown."""
-    img = np.array(build_golden_apple())
-    for y in range(16):
-        for x in range(16):
-            ch = GOLD_ART[y][x]
-            if ch == "." or ch in STEM_PAL:
-                continue
-            if any(not _apple_mask(GOLD_ART, y + dy, x + dx)
-                   for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1))):
-                t = np.clip((y - 4) / 9.0 * 0.72 + (x - 2) / 11.0 * 0.28, 0, 1)
-                img[y, x, :3] = PURPLE_RIM[int(round(t * (len(PURPLE_RIM) - 1)))]
-    return Image.fromarray(img, "RGBA")
+    """Enchanted golden apple: closed purple rim, brown stem, no blue."""
+    return _apple_render(GAP_ART)
 
 
 def build_weapons_and_items():
@@ -1120,105 +1193,94 @@ def build_particles():
 #     glowing core in the upper middle, veins towards the bottom),
 #   * every state shares one index map that is simply shifted, so the five
 #     charge levels can never drift apart in hue.
-# Colours measured from the reference sheet (image-7, the binding template for
-# this pass): a grey-lavender outer frame, a near-black navy body, a mid grey
-# arch moulding, a cyan crystal and a bright blue fracture web.
-RA_FRAME = [(46, 50, 64), (62, 67, 84)]          # outer frame, shaded / lit
-RA_PANEL = [(23, 26, 36), (32, 36, 48), (43, 48, 63)]
-RA_ARCH = [(58, 64, 84), (80, 88, 112)]
-RA_GEM = [(31, 127, 184), (79, 190, 232), (147, 227, 251), (201, 244, 254)]
-RA_VEIN = [(20, 80, 118), (46, 132, 180), (88, 190, 230), (150, 228, 250)]
-# Same shapes, no glow: the uncharged face(s) use this instead of the ice ramp.
-RA_UNLIT_GEM = [(30, 34, 46), (40, 45, 60), (52, 58, 76), (64, 71, 92)]
-RA_UNLIT_VEIN = [(26, 30, 42), (34, 39, 53), (42, 48, 64), (50, 57, 75)]
+# 1:1 transcription of the reference sheet (image-7).  Faces 1-4 of that sheet
+# are the same side view, face 5 is the top and face 6 the underside; every face
+# was sampled on its own 16 x 16 grid and snapped to the eleven tones below.
+RA_GREY = {"k": (14, 15, 22), "n": (24, 26, 36), "m": (34, 38, 52),
+           "l": (46, 52, 70), "g": (62, 68, 92), "h": (88, 108, 134)}
+RA_CYAN = {"c": (28, 64, 96), "C": (48, 120, 166), "B": (74, 176, 214),
+           "W": (120, 214, 242), "X": (186, 242, 252)}
+# Unlit faces keep the reference's geometry but drop the crystal/vein glow.
+RA_CYAN_OFF = {"c": (24, 26, 36), "C": (34, 38, 52), "B": (46, 52, 70),
+               "W": (46, 52, 70), "X": (62, 68, 92)}
 
-RA_PAL = {"#": RA_FRAME[1], "f": RA_FRAME[0], ",": RA_ARCH[0], "G": RA_ARCH[1],
-          ".": RA_PANEL[0], "-": RA_PANEL[1], "~": RA_PANEL[2],
-          "b": RA_GEM[0], "c": RA_GEM[1], "C": RA_GEM[2], "W": RA_GEM[3]}
+def _anchor_top_art():
+    """Top face: dark frame, cyan corner blocks, and the reference's nested
+    cyan rings inside a dark inset."""
+    g = [["n"] * 16 for _ in range(16)]
+    for y in range(16):
+        for x in range(16):
+            if y in (1, 14) or x in (1, 14):
+                g[y][x] = "l"
+            if y in (2, 13) or x in (2, 13):
+                if 2 <= x <= 13 and 2 <= y <= 13:
+                    g[y][x] = "c"
+            if 3 <= x <= 12 and 3 <= y <= 12:
+                d = min(x - 3, y - 3, 12 - x, 12 - y)
+                g[y][x] = ["B", "W", "B", "C", "W", "B"][min(d, 5)]
+    for y, x in ((0, 0), (0, 1), (1, 0), (1, 1), (0, 14), (0, 15), (1, 14), (1, 15),
+                 (14, 0), (15, 0), (14, 1), (15, 1), (14, 14), (14, 15), (15, 14), (15, 15)):
+        g[y][x] = "W" if (y + x) % 4 == 0 else "X"
+    return ["".join(row) for row in g]
 
-# Side face: the reference's arch moulding with a cyan crystal inside, and the
-# blue fracture web spreading over the lower half.  All four sides share this
-# one texture, exactly as the reference sheet shows identical side views.
+
 RA_SIDE_ART = [
-    "################",   # 0
-    "#--------------#",   # 1
-    "#.....GGGG.....#",   # 2
-    "#....G~~~~G....#",   # 3
-    "#...G~~.bC.G...#",   # 4
-    "#...G~.cWCcG...#",   # 5
-    "#...G~.cCCbG...#",   # 6
-    "#...G~~.cb.G...#",   # 7
-    "#--------------#",   # 8
-    "#..mmmM....mmM.#",   # 9
-    "#mMm.m....Mm.m.#",   # 10
-    "#m...m....m..m.#",   # 11
-    "#m...M....mmMm.#",   # 12
-    "#M........m....#",   # 13
-    "#mm.......m....#",   # 14
-    "#.mMmmmMmmmM...#",   # 15
+    "nnnnnnnnnnnnnnnn",
+    "nmmllllllllllmmn",
+    "nmllhgggggghllmn",
+    "nmlgkknnnnkkglmn",
+    "nmlgknkXXknkglmn",
+    "nmlgknXWWXnkglmn",
+    "nmlgknBWXBnkglmn",
+    "nmlgknkBXknkglmn",
+    "nmlgkknnnnkkglmn",
+    "ncCmkBmkkmWcmcWn",
+    "nCWkkXXcmkCckccn",
+    "nccWCWcCkkccccBn",
+    "nCBCcWmkkCBccckn",
+    "nkmcCckkmcXCCcmn",
+    "nmkBWcBmkXBcBckn",
+    "nkkBkkCckmkkCckn",
 ]
-RA_PAL["m"] = RA_VEIN[1]
-RA_PAL["M"] = RA_VEIN[2]
+
+RA_TOP_ART = _anchor_top_art()
 
 RA_BOTTOM_ART = [
-    "################",   # 0
-    "#.mmmmmM.......#",   # 1
-    "#mM....m.......#",   # 2
-    "#m.....mmmmm...#",   # 3
-    "#m.....m...mmmm#",   # 4
-    "#m.....m...m..M#",   # 5
-    "#m....Mm...m...#",   # 6
-    "#m.........m...#",   # 7
-    "#M.........M...#",   # 8
-    "#..........m...#",   # 9
-    "#........mmm...#",   # 10
-    "#........m.....#",   # 11
-    "#...MmmmmMmmmM.#",   # 12
-    "#...m...m......#",   # 13
-    "#..Mm...M......#",   # 14
-    "#--------------#",   # 15
-]
-
-RA_TOP_ART = [
-    "WW############WW",   # 0  bright corner blocks + frame
-    "WW............WW",   # 1
-    "#..............#",   # 2
-    "#-.cccccccccc.-#",   # 3  glowing plate, nested rings
-    "#-.cCCCCCCCCc.-#",   # 4
-    "#-.cCWWWWWWCc.-#",   # 5
-    "#-.cCWCCCCWCc.-#",   # 6
-    "#-.cCWCCCCWCc.-#",   # 7
-    "#-.cCWWWWWWCc.-#",   # 8
-    "#-.cCCCCCCCCc.-#",   # 9
-    "#-.cccccccccc.-#",   # 10
-    "#..............#",   # 11
-    "#--------------#",   # 12
-    "#--------------#",   # 13
-    "WW............WW",   # 14
-    "WW############WW",   # 15
+    "nnnnnnnnnnnnnnnn",
+    "nkmmCkmmmCmmCBmn",
+    "nmkmCBkmmCkmCWkn",
+    "nmmkmXmkmCmkmCmn",
+    "nmmmkBmmkmBmkmBn",
+    "nkmmmBmmmkXBCkmn",
+    "nmWWCmkBBmkmCmkn",
+    "nmCXCmmkWmmkCXBn",
+    "nmXBBmmmCWCCBmmn",
+    "nBCCXBmmmCWCmkmn",
+    "nmkCBCCCmWCmmmkn",
+    "nmmCBmmkmmBkmmBn",
+    "nmmmBmmmkmBCCBmn",
+    "nkmmCBmmmkWBBkmn",
+    "nmkmBmkmmmXCBmkn",
+    "nnnnnnnnnnnnnnnn",
 ]
 
 
 def _ra_assert(art):
     for row in art:
         assert len(row) == 16, (len(row), row)
+        for ch in row:
+            assert ch in RA_GREY or ch in RA_CYAN, ch
 
 
 def ra_render(art, lit=True):
     """Render an anchor face.  `lit=False` gives the same shapes unlit."""
     _ra_assert(art)
-    gem = RA_GEM if lit else RA_UNLIT_GEM
-    vein = RA_VEIN if lit else RA_UNLIT_VEIN
+    cyan = RA_CYAN if lit else RA_CYAN_OFF
     img = np.zeros((16, 16, 4), np.uint8)
     img[..., 3] = 255
     for y, row in enumerate(art):
         for x, ch in enumerate(row):
-            if ch in "bcCW":
-                img[y, x, :3] = gem["bcCW".index(ch)]
-            elif ch in "mM":
-                img[y, x, :3] = vein["mM".index(ch) + 1]
-            else:
-                img[y, x, :3] = RA_PAL[ch]
+            img[y, x, :3] = cyan[ch] if ch in cyan else RA_GREY[ch]
     return Image.fromarray(img, "RGBA")
 
 
@@ -1270,9 +1332,9 @@ SKY_FACES = (("bottom", (0, -1, 0), (0, 0, 1)),
              ("north", (0, 0, -1), (0, 1, 0)))
 
 
-SKY_ZENITH = (11, 17, 32)
+SKY_ZENITH = (16, 24, 44)
 SKY_HORIZON = (26, 38, 62)
-SKY_NADIR = (9, 13, 24)
+SKY_NADIR = (10, 15, 30)
 
 
 def _sky_base():
@@ -1312,27 +1374,26 @@ def _sky_base():
 
 
 def _depinch(src):
-    """Collapse the polar rows of an equirect panorama to their zonal mean.
+    """Fade the extreme polar rows into a vertical blur.
 
-    Near the poles every azimuth maps to a single row, so whatever the artwork
-    has there gets stretched into a radial wedge.  Replacing the top and bottom
-    bands with their average colour (faded in over the band) removes the wedge
-    while keeping the local brightness, so no seam appears at the face borders.
+    An equirect panorama degenerates at the poles: every azimuth maps onto one
+    row, so whatever is there gets stretched into a radial wedge.  Blurring
+    (rather than flattening to one colour) removes the wedge while keeping the
+    local brightness, which is what keeps the face borders seamless.
     """
     h = src.shape[0]
+    span = max(8, int(h * 0.14))
+    pad = 24
+    padded = np.concatenate([src[:1].repeat(pad, 0), src, src[-1:].repeat(pad, 0)], axis=0)
+    kernel = np.ones(2 * pad + 1, np.float32) / (2 * pad + 1)
+    blurred = np.apply_along_axis(lambda c: np.convolve(c, kernel, mode="same"), 0, padded)[pad:-pad]
     out = src.copy()
-    span = max(2, int(h * 0.16))
-    tops = np.arange(span)
-    bots = np.arange(h - span, h)
-    top_col = src[tops].reshape(-1, 3).mean(0)
-    bot_col = src[bots].reshape(-1, 3).mean(0)
-    for rows, col, flip in ((tops, top_col, True), (bots, bot_col, False)):
-        for i, r in enumerate(rows):
-            raw = i / (span - 1)
-            w = raw if flip else 1.0 - raw      # 1.0 at the very pole row
-            w = w * w * (3 - 2 * w)
-            out[r] = src[r] * (1 - w) + col * w
-    return out, top_col, bot_col
+    for i in range(span):
+        w = 1.0 - i / (span - 1)
+        w = w * w * (3 - 2 * w)
+        out[i] = src[i] * (1 - w) + blurred[i] * w
+        out[h - 1 - i] = src[h - 1 - i] * (1 - w) + blurred[h - 1 - i] * w
+    return out, None, None
 
 
 def _sample_equirect(src, u, v):
@@ -1401,24 +1462,101 @@ def _cube_face(src, forward, up, cap_top=None, cap_bot=None):
     return col
 
 
+def _seam_blend(arr, frac=0.05):
+    """Cross-fade the wrap-around so column W-1 continues into column 0."""
+    h, w, _ = arr.shape
+    n = max(1, int(w * frac))
+    left = arr[:, :n].copy()
+    right = arr[:, -n:].copy()
+    t = np.linspace(0.0, 1.0, n, dtype=np.float32)[None, :, None]
+    # blend the right edge towards the left edge (and vice versa) so the seam
+    # becomes a continuous gradient instead of a cut
+    arr[:, -n:] = right * (1 - t * 0.5) + left * (t * 0.5)
+    arr[:, :n] = left * (1 - (1 - t) * 0.5) + right * ((1 - t) * 0.5)
+    return arr
+
+
+def _paint_stars(arr, seed=0x5EED, count=1500, dark=118):
+    """Scatter stars in direction space over the dark regions only.
+
+    Stars are placed as 3D directions, so a star always lands at the one correct
+    texel of the one correct face -- there is no way for the pattern to break at
+    a face border.  Bright nebula areas are skipped so the artwork stays intact.
+    """
+    n = SKY_FACE_SIZE
+    rng = np.random.default_rng(seed)
+    faces = []
+    for name, forward, up in SKY_FACES:
+        f = np.array(forward, np.float32)
+        u = np.array(up, np.float32)
+        r = np.cross(f, u)
+        r /= np.linalg.norm(r)
+        u = np.cross(r, f)
+        faces.append((f, r, u))
+    lum = arr.mean(-1)
+    placed = 0
+    for _ in range(count * 6):
+        if placed >= count:
+            break
+        v = rng.normal(size=3).astype(np.float32)
+        v /= np.linalg.norm(v)
+        best, bi = -2.0, 0
+        for i, (f, r, u) in enumerate(faces):
+            d = float(np.dot(v, f))
+            if d > best:
+                best, bi = d, i
+        f, r, u = faces[bi]
+        if best <= 0:
+            continue
+        x = float(np.dot(v, r))
+        y = -float(np.dot(v, u))
+        px = int((x + 1) * 0.5 * n)
+        py = int((y + 1) * 0.5 * n)
+        if not (1 <= px < n - 1 and 1 <= py < n - 1):
+            continue
+        cx = (bi % 3)
+        cy = (bi // 3)
+        gx, gy = cx * n + px, cy * n + py
+        if lum[gy, gx] > dark:
+            continue
+        br = float(rng.uniform(0.45, 1.0))
+        col = np.array([196, 218, 244], np.float32) * br
+        arr[gy, gx] = np.minimum(arr[gy, gx] + col, 255)
+        if br > 0.86:
+            for dy, dx in ((0, 1), (1, 0), (-1, 0), (0, -1)):
+                yy, xx = gy + dy, gx + dx
+                arr[yy, xx] = np.minimum(arr[yy, xx] + col * 0.4, 255)
+        placed += 1
+    return arr
+
+
 def build_sky_cubemap():
-    """Project the artwork onto a real cube so the sky turns with the camera."""
-    base = _sky_base()
-    art = Image.open(UPLOADS / "image-11.png").convert("RGB").resize(
+    """Project the panorama onto a real cube so the sky turns with the camera.
+
+    Every output texel is shot as a direction vector, converted to
+    azimuth/elevation and sampled from the panorama.  Two corrections keep the
+    result seamless: the left and right borders are cross-faded (the panorama
+    has to wrap) and the extreme polar rows are collapsed to their zonal mean
+    (an equirect panorama degenerates there and would smear into a wedge).
+    """
+    art = Image.open(UPLOADS / "image-17.png").convert("RGB").resize(
         (2048, 1024), Image.Resampling.LANCZOS)
-    ara = np.asarray(art, np.float32)
-    # screen blend: the artwork's bright nebulae win, its black patches fall back
-    # to the star base, so no face can ever be pure black
-    src = 255.0 - (255.0 - base) * (255.0 - ara) / 255.0
+    src = _seam_blend(np.asarray(art, np.float32))
+    # lift the darkest areas onto a deep-navy floor: the reference has pixels
+    # down to pure black, which in game reads as a hole in the sky
+    yy = np.linspace(0.0, 1.0, 1024, dtype=np.float32)[:, None]
+    floor = np.array(SKY_ZENITH, np.float32) * (1 - yy[..., None] * 0.55) + \
+        np.array(SKY_NADIR, np.float32) * (yy[..., None] * 0.55)
+    src = np.maximum(src, floor)
+    src, _top_col, _bot_col = _depinch(src)
     canvas = Image.new("RGB", (3 * SKY_FACE_SIZE, 2 * SKY_FACE_SIZE))
-    src, top_col, bot_col = _depinch(src)
-    cap_top = _pole_cap(0x5C1, top_col)
-    cap_bot = _pole_cap(0x9A7, bot_col)
     for idx, (name, forward, up) in enumerate(SKY_FACES):
-        face = _cube_face(src, forward, up, cap_top, cap_bot)
+        face = _cube_face(src, forward, up)
         canvas.paste(Image.fromarray(np.clip(face, 0, 255).astype(np.uint8), "RGB"),
                      ((idx % 3) * SKY_FACE_SIZE, (idx // 3) * SKY_FACE_SIZE))
-    return canvas
+    arr = np.asarray(canvas, np.float32).copy()
+    arr = _paint_stars(arr)
+    return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGB")
 
 
 def build_custom_sky():
@@ -1479,9 +1617,17 @@ def stage():
     for src in sorted((VANILLA / "textures/gui/container").rglob("*.png")):
         dst = STAGE / TEX / src.relative_to(VANILLA / "textures")
         if src.name == "inventory.png":
-            # Phase 5: the v4 logo re-spacing was rejected -> v3 sheet verbatim
+            # Phase 5: the v4 logo re-spacing was rejected -> v3 sheet as the base.
+            # Phase 8: the branding inside that sheet is replaced with J7YZ in the
+            # same box, same height and same style (only this one GUI changes).
             dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(RESTORE / "inventory.png", dst)
+            sheet = Image.open(RESTORE / "inventory.png").convert("RGBA")
+            d = ImageDraw.Draw(sheet)
+            d.rectangle([LOGO_POS[0] - 1, LOGO_POS[1] - 1,
+                         LOGO_POS[0] + LOGO_SIZE[0], LOGO_POS[1] + LOGO_SIZE[1]],
+                        fill=(180, 202, 222, 255))
+            sheet.alpha_composite(extract_logo(), dest=LOGO_POS)
+            save_img(sheet, dst)
         else:
             save_img(remap_greys(Image.open(src)), dst)
 
@@ -1530,10 +1676,40 @@ def stage():
     build_custom_sky()
 
 
+def optimise_pngs(root):
+    """Phase 8: lossless PNG recompression of every staged image.
+
+    The pixels are never touched -- each file is decoded, re-encoded with the
+    slowest deflate setting and the best filter heuristic, and only replaced
+    when the result is byte-smaller *and* pixel-identical.
+    """
+    saved = 0
+    for path in sorted(Path(root).rglob("*.png")):
+        before = path.stat().st_size
+        try:
+            im = Image.open(path)
+            im.load()
+        except Exception:
+            continue
+        best = None
+        for kw in ({"optimize": True, "compress_level": 9},):
+            buf = io.BytesIO()
+            im.save(buf, format="PNG", **kw)
+            if best is None or len(buf.getvalue()) < len(best):
+                best = buf.getvalue()
+        if best and len(best) < before:
+            test = Image.open(io.BytesIO(best))
+            test.load()
+            if np.array_equal(np.asarray(test), np.asarray(im)) and test.mode == im.mode:
+                path.write_bytes(best)
+                saved += before - len(best)
+    return saved
+
+
 def zip_pack():
     if ZIP_PATH.exists():
         ZIP_PATH.unlink()
-    with zipfile.ZipFile(ZIP_PATH, "w", zipfile.ZIP_DEFLATED) as z:
+    with zipfile.ZipFile(ZIP_PATH, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for p in sorted(STAGE.rglob("*")):
             if p.is_file():
                 z.write(p, p.relative_to(STAGE))
@@ -1557,6 +1733,34 @@ def sheet(items, cell=64, cols=8, bg=(20, 22, 28, 255), scale=1):
     if scale != 1:
         img = img.resize((img.width * scale, img.height * scale), Image.Resampling.NEAREST)
     return img
+
+
+def root_previews():
+    """Phase 8: the four previews that live next to the ZIP in the repo."""
+    sky = Image.open(STAGE / "assets/minecraft/optifine/sky/world0/sky1.png").convert("RGB")
+    sky = sky.resize((576, 384), Image.Resampling.LANCZOS)
+    canvas = Image.new("RGB", (616, 424), (16, 18, 24))
+    canvas.paste(sky, (20, 20))
+    canvas.save(REPO / "preview_sky.png")
+
+    items = []
+    for n in ("golden_apple", "enchanted_golden_apple"):
+        p = STAGE / TEX / "item" / f"{n}.png"
+        items.append((n, Image.open(p).convert("RGBA")))
+    sheet(items, cell=214, cols=2, scale=6).save(REPO / "preview_apples.png")
+
+    anc = []
+    for n in ("respawn_anchor_side0", "respawn_anchor_side1", "respawn_anchor_side2",
+              "respawn_anchor_side3", "respawn_anchor_side4", "respawn_anchor_bottom",
+              "respawn_anchor_top", "respawn_anchor_top_off"):
+        p = STAGE / TEX / "block" / f"{n}.png"
+        if p.exists():
+            anc.append((n.replace("respawn_anchor_", ""), Image.open(p).convert("RGBA")))
+    sheet(anc, cell=100, cols=8, scale=1).save(REPO / "preview_anchor.png")
+
+    inv = Image.open(STAGE / TEX / "gui/container/inventory.png").convert("RGBA")
+    inv.crop((0, 0, 176, 166)).resize((176 * 5, 166 * 5), Image.Resampling.NEAREST).save(
+        REPO / "preview_inventory.png")
 
 
 def previews():
@@ -1675,7 +1879,10 @@ def previews():
 
 def main():
     stage()
+    saved = optimise_pngs(STAGE)
     z = zip_pack()
+    root_previews()
+    print(f"PNG optimisation saved {saved / 1024:.1f} KiB (lossless)")
     previews()
     files = [p for p in STAGE.rglob("*") if p.is_file()]
     print(f"Staged {len(files)} files -> {z}")

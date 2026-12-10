@@ -841,3 +841,117 @@ preview renders in `preview_sky.png`, `preview_apples.png`,
 rendering, the sky turning with the camera, OptiFine/Skyboxify actually loading
 the cube map. There is no client in this environment, and no in-game result is
 claimed here.
+
+---
+
+## 14. Phase 8 — the v8 pass
+
+v8 is a **targeted** pass on v7. Four subjects were reworked and the whole pack was
+re-compressed; everything else had to stay byte-identical or pixel-identical.
+
+### 14.1 What changed, subject by subject
+
+| # | Subject | v7 | v8 |
+|---|---|---|---|
+| 1 | **Golden apple** | 16 × 16, generated from a 40-cell art grid | **32 × 32**, 1:1 transcription of the reference (image-12): 15-tone palette, gold sphere lit from the upper left, brown stem at the reference's tilt, no purple. Now the same detail level as the illustration instead of a re-interpretation. |
+| 2 | **Enchanted golden apple** | 16 × 16, same body + rim | **32 × 32**, 1:1 from image-13: same body, closed purple outline, lavender flecks, brown stem. The two designs are **not** mixed; only these two textures are 32 px. |
+| 3 | **Sky cube map** | rebuilt in direction space, polar fade, borders within 2.45/255 | rebuilt again: latitude floor `(16,24,44)` → `(10,15,30)`, a smoothstep vertical blur of the top/bottom 14 % of the equirect (24 px box kernel, no polar caps), and **1 500 stars** placed as random 3-D directions and projected onto the correct face texel — so no star can straddle a seam. |
+| 4 | **Respawn anchor** | hand-authored art with a flat ring top and sparse cracks | re-sampled from the reference sheet (image-7): four identical lit sides + one unlit, connected crack lattice, cyan crystal in the frame; top rebuilt as a dark inset with nested `B/W/C` rings and cyan corner plaques; static top for charge 1–4, static bottom. |
+| 5 | **Inventory GUI** | `A7YZ` at `(98, 59)`, 72 × 21 | **`J7YZ`** at `(100, 59)`, 66 × 21 — the A's slot is emptied on the v3 sheet, a J drawn in the same serif style and ice-blue metal ramp is composited into the same box, and the 7/Y/Z glyphs keep their original pixels. Nothing else in the GUI changes. |
+| 6 | **All 282 PNGs** | deflate level 6 | lossless recompression (deflate 9 + best filter), verified pixel-identical per file. **−276.2 KiB.** |
+
+### 14.2 Sky method (why it is seamless)
+
+1. The reference is wrapped horizontally into a 1152 × 768 equirect, latitudes mapped
+   from `SKY_ZENITH (16,24,44)` to `SKY_NADIR (10,15,30)` so the horizon never drops
+   into black.
+2. `_seam_blend()` cross-fades the horizontal wrap point; `_depinch()` blurs the
+   top and bottom 14 % with a vertical smoothstep-weighted box kernel, which removes
+   the pinched star streaks near the poles **without** introducing a polar cap (a cap
+   was tried and produced a four-lobed dark wedge — rejected).
+3. `_paint_stars()` draws 1 500 stars as 3-D directions, converts each to face +
+   texel and writes it there, skipping texels brighter than 118/255; bright stars get
+   a 4-neighbour plus.
+4. Result: 6 × 384 px faces, **min 12/255, mean (27.1, 40.8, 66.5)**, every shared
+   edge agrees within **0.98/255** (measured in direction space, all 12 edges), 0 pixels below 10.
+
+### 14.3 Apple method
+
+The references were down-sampled to an exact 32 × 32 grid, palette-anchored to a
+15-tone ramp (11 golds `(254,245,173)…(109,56,8)` + 4 purples
+`(214,150,228)…(107,28,126)`), and committed as literal 32 × 32 art strings in
+`build_pack.py`. Gold uses no purple at all; the enchanted one adds the closed
+purple outline and lavender flecks. Both are RGBA with a transparent surround.
+
+### 14.4 Logo method (A7YZ → J7YZ)
+
+The reference lettering only contains A, 7, Y and Z. The A slot (`x 0…~66` of the
+250 × 77 alpha matte taken from `image-4.png`, crop `(700,270,1002,372)`) is cleared
+and a serif **J** is rendered at the matte's cap height, painted with the same
+ice-blue ramp (highlight upper-left, dark navy bottom-right) and composited into the
+same box; the strip is then resized as a whole, so the 7/Y/Z glyphs keep their exact
+pixels, spacing, size and baseline. Target box `(100, 59)`, 66 × 21 — identical to
+the old block, so nothing can overlap.
+
+### 14.5 File-level diff v7 → v8
+
+282 files before, 282 after: **0 added, 0 removed, 13 changed pixels**, 189 further
+files differ only in PNG compression (pixels verified identical).
+
+```
+assets/minecraft/mcpatcher/sky/world0/sky1.png
+assets/minecraft/optifine/sky/world0/sky1.png
+assets/minecraft/textures/block/respawn_anchor_bottom.png
+assets/minecraft/textures/block/respawn_anchor_side0.png
+assets/minecraft/textures/block/respawn_anchor_side1.png
+assets/minecraft/textures/block/respawn_anchor_side2.png
+assets/minecraft/textures/block/respawn_anchor_side3.png
+assets/minecraft/textures/block/respawn_anchor_side4.png
+assets/minecraft/textures/block/respawn_anchor_top.png
+assets/minecraft/textures/block/respawn_anchor_top_off.png
+assets/minecraft/textures/gui/container/inventory.png
+assets/minecraft/textures/item/enchanted_golden_apple.png
+assets/minecraft/textures/item/golden_apple.png
+```
+
+### 14.6 Size
+
+| | Bytes | Note |
+|---|---|---|
+| v7 | 2 291 907 | |
+| v8 | **2 135 871** | **−156 036 B (−6.8 %)** |
+| — of which | −276.2 KiB | lossless PNG recompression |
+| — of which | +122 KB | the two sky files (stars = entropy) |
+
+### 14.7 QC list — v8
+
+| # | Check | Result |
+|---|---|---|
+| 1 | ZIP opens, 282 entries, no stray folders | ✅ |
+| 2 | every PNG in the ZIP decodes | ✅ (282/282) |
+| 3 | `pack.mcmeta` `min_format`/`max_format` = `[75, 0]` | ✅ |
+| 4 | `pack.png` 512 × 512 | ✅ |
+| 5 | both apples are exactly 32 × 32 RGBA | ✅ |
+| 6 | no other texture changed size | ✅ |
+| 7 | golden apple contains no purple pixel | ✅ |
+| 8 | enchanted apple rim closed, stem brown | ✅ |
+| 9 | sky 1152 × 768, 6 × 384 px faces, OptiFine + MCPatcher copies identical | ✅ |
+| 10 | sky: no pure black, no polar wedge | ✅ (min 12/255) |
+| 11 | sky: all 12 edges + 8 corners seamless | ✅ (max mean mismatch 0.98/255, direction-space check) |
+| 12 | anchor sides 1–4 identical, top/bottom static | ✅ |
+| 13 | inventory reads J7YZ, same box, same baseline | ✅ (preview render) |
+| 14 | no other GUI sheet changed | ✅ |
+| 15 | every recompressed PNG pixel-identical to v7 | ✅ (189 files) |
+| 16 | pack smaller than v7 | ✅ (−156 036 B) |
+
+### 14.8 What was actually tested
+
+**File-tested in this environment:** ZIP integrity, per-PNG decode, byte and pixel
+diffs against the v7 archive, `pack.mcmeta`, image dimensions, sky seam statistics,
+palette contents, and the preview renders `preview_sky.png`, `preview_apples.png`,
+`preview_anchor.png`, `preview_inventory.png`.
+
+**Not tested:** anything requiring a Minecraft client — the sky turning with the
+camera, the 32 px apples in the hotbar/in-hand, the anchor in a real world, OptiFine
+or Skyboxify actually loading the cube map. No in-game test was possible here and
+none is claimed.

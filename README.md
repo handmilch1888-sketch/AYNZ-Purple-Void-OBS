@@ -1,14 +1,16 @@
 # AYNZ-Purple-Void-OBS
 
 **J7YX 100 Follower Pack** — Minecraft Java Edition **1.21.11** resource pack.
-Made by **PARZ1WAL**. Current build: **v7** (targeted pass on sky, stone,
-glowstone, both apples and the glint — everything else is byte-identical to v6).
+Made by **PARZ1WAL**. Current build: **v8** (rebuilt sky cube map, both apples
+re-transcribed 1:1 at 32 × 32, respawn anchor re-copied from the reference, the
+inventory branding renamed to **J7YZ**, and a lossless PNG pass that makes the
+whole pack smaller than v7 — see [What changed in v8](#what-changed-in-v8)).
 
 ## Deliverables
 
 | File | Description |
 |---|---|
-| `J7YX_100_Follower_Pack_1.21.11.zip` | Installable resource pack (**282 files**, ~2.1 MiB) — drop into `.minecraft/resourcepacks/`, do not unzip |
+| `J7YX_100_Follower_Pack_1.21.11.zip` | Installable resource pack (**282 files**, **2 135 871 B** / 2.04 MiB) — drop into `.minecraft/resourcepacks/`, do not unzip |
 | `IMPLEMENTATION_PLAN.md` | Technical spec: colour system, feature details, verification, the pack/OptiFine/mod split |
 | `build_pack.py` | Deterministic generator — rebuilds every asset from the Vanilla 1.21.11 assets |
 | `preview_inventory.png` | Rendered preview of the finished inventory + Totem |
@@ -16,10 +18,11 @@ glowstone, both apples and the glint — everything else is byte-identical to v6
 | `preview_anchor.png` | Respawn anchor — all five charge states, underside, unlit top and four frames of the animated top |
 | `preview_blocks_p4.png` | The reworked blocks, each tiled 2×2 so the tiling seams are visible |
 | `preview_items_p4.png` | Netherite set, mace, elytra, wind charge, ender pearl, both golden apples |
-| `preview_apples.png` | Golden apple vs. enchanted golden apple (v7: purple rim, brown stem) |
-| `preview_sky.png` | The custom sky cubemap — all six faces, as they sit in `sky1.png` |
+| `preview_apples.png` | Golden apple vs. enchanted golden apple (v8: both 32 × 32, 1:1 from the references) |
+| `preview_sky.png` | The rebuilt v8 sky cube map — all six faces, as they sit in `sky1.png` |
 | `preview_blocks_p7.png` | Stone, glowstone, deepslate side and top (v7) |
-| `backup/J7YX_100_Follower_Pack_1.21.11_v6.zip` | Backup of the previous version |
+| `backup/J7YX_100_Follower_Pack_1.21.11_v7.zip` | Backup of the previous version (v7, 2 291 907 B) |
+| `backup/J7YX_100_Follower_Pack_1.21.11_v6.zip` | Older backup |
 | `backup/J7YX_100_Follower_Pack_1.21.11_v5.zip` | Older backup |
 | `backup/J7YX_100_Follower_Pack_1.21.11_v4.zip` | Older backup (also in git history, `2139ad8`) |
 | `assets/minecraft/optifine/sky/world0/` | J7YX Ice-Blue Space cubemap, 6 × 384 px faces (OptiFine / Skyboxify) |
@@ -29,8 +32,9 @@ glowstone, both apples and the glint — everything else is byte-identical to v6
 ## Contents
 
 **GUI** — icy-blue inventory and container GUI family, grey→icy-blue palette remap at
-locked native 256×256, dark slate player box, silver-white bevels, metallic `A7YZ`
-branding with widened letter spacing at `(98, 59)`, cleared recipe-book button,
+locked native 256×256, dark slate player box, silver-white bevels, metallic `J7YZ`
+branding at `(100, 59)` (66 × 21 px — same size, baseline and ice-blue style as the
+old `A7YZ` block, only the first letter changed), cleared recipe-book button,
 themed recipe-book panel.
 
 **Gameplay** — custom **blue Low Fire** (authored icy-blue flame, 37.5% of the block,
@@ -45,23 +49,42 @@ two ±3 steps, every step isolated — no blobs, no white), a calm dark deepslat
 (fine steps, no patches, side and top kept distinct), a calmer dirt and a grass
 block with a clean green→brown edge, an **ice-blue glowstone** that is a literal
 16 × 16 transcription of the supplied reference (seven fixed blues),
-a **strictly mirror-symmetric custom respawn anchor** (7 faces + 32-frame animated
-top, five charge states that only ever get brighter), obsidian rolled back to the
+a **respawn anchor re-copied from the reference sheet** (four identical lit sides
+plus one unlit, a static filled top that is the same for charge 1–4, a static
+bottom, identical crack network on every side), obsidian rolled back to the
 previous version, cleaned cobblestone/stone-brick families, bedrock with navy
 details, glass with transparency intact, cleaner cobweb, icy End Crystal entity
 (held icon untouched).
 
 **Items** — full-length Vanilla swords and tools with subtle polish, netherite /
 mace / wind charge rolled back to the previous versions, trident,
-**golden apple** and **enchanted golden apple** re-transcribed from the original
-references (same silhouette, warm gold body, brown stem; the enchanted one adds a
-closed purple rim, plus its own model override), icy XP bottle, brighter ender pearl,
+**golden apple** and **enchanted golden apple** re-transcribed 1:1 from the original
+references at **32 × 32** (the only two 32 px textures in the pack — the rest stays
+16 × 16; warm gold body, brown stem, the enchanted one with its closed purple rim and
+lavender flecks, plus its own model override), icy XP bottle, brighter ender pearl,
 **elytra** in white/silver/ice (item, broken item and the entity wing texture).
 
 **Atmosphere** — the uploaded title artwork used **byte-for-byte** as the title
 background, reduced explosion particles, toned hit/crit particles, and a
-**rebuilt custom sky** (dark space, ice-blue nebulae, even stars) that is
-seamless across all six cube faces.
+**rebuilt custom sky** (dark space, ice-blue nebulae, 1 500 procedurally placed
+stars) that is seamless across all six cube faces and all twelve edges — no dark
+wedges, no colour steps, no egg-box pattern.
+
+## What changed in v8
+
+v8 keeps v7 as its base. Only the subjects below were touched — everything else is
+either byte-identical or the same pixels in a smaller PNG file.
+
+| # | Subject | Change |
+|---|---|---|
+| 1 | Golden apple, enchanted golden apple | Both rebuilt at **32 × 32** as a 1:1 transcription of the two references (15-tone palette, no invented shading). The two designs stay separate. |
+| 2 | Sky cube map | Rebuilt with a new seam blend and latitude floor, a vertical de-pinch of the polar rows and 1 500 true 3-D-projected stars. Seamless on every edge and corner. |
+| 3 | Respawn anchor | Sides, top, top-off and bottom re-sampled from the reference sheet; static top/bottom; charge states only ever get brighter. |
+| 4 | Inventory GUI | Branding renamed **A7YZ → J7YZ**, same font size, spacing, baseline and ice-blue style. Only the inventory sheet changes; every other container GUI is untouched. |
+| 5 | Every PNG | Lossless recompression (`optimize`, deflate level 9, pixel-identical verification). Saves 276 KiB. |
+
+Net effect: **−156 036 B (−6.8 %)** against v7 with no quality loss — faster to
+load, and no visual regression.
 
 ## Explicitly not included
 
@@ -88,3 +111,6 @@ Requires `pillow` and `numpy`, plus the extracted 1.21.11 client assets at
 
 * Menu Background Blur → **0 %** (otherwise the title artwork is blurred).
 * GUI Scale → **2 or 3**.
+* For the sky, **OptiFine** or **Fabric + Skyboxify** is required; a performance
+  mod such as **G1axFixer** is recommended for framerate, but is *not* part of the
+  pack and does not change how it looks.
