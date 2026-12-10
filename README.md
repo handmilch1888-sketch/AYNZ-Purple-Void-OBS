@@ -1,10 +1,10 @@
 # AYNZ-Purple-Void-OBS
 
 **J7YX 100 Follower Pack** — Minecraft Java Edition **1.21.11** resource pack.
-Made by **PARZ1WAL**. Current build: **v8** (rebuilt sky cube map, both apples
-re-transcribed 1:1 at 32 × 32, respawn anchor re-copied from the reference, the
-inventory branding renamed to **J7YZ**, and a lossless PNG pass that makes the
-whole pack smaller than v7 — see [What changed in v8](#what-changed-in-v8)).
+Made by **PARZ1WAL**. Current build: **v9** — the respawn anchor is a literal 1:1
+slice of the supplied strip and the inventory branding is the supplied transparent
+**J7YX** lettering. Everything else (sky, both 32 × 32 apples, blocks, GUI, items)
+is unchanged from v8 — see [What changed in v9](#what-changed-in-v9).
 
 ## Deliverables
 
@@ -32,9 +32,9 @@ whole pack smaller than v7 — see [What changed in v8](#what-changed-in-v8)).
 ## Contents
 
 **GUI** — icy-blue inventory and container GUI family, grey→icy-blue palette remap at
-locked native 256×256, dark slate player box, silver-white bevels, metallic `J7YZ`
-branding at `(100, 59)` (66 × 21 px — same size, baseline and ice-blue style as the
-old `A7YZ` block, only the first letter changed), cleared recipe-book button,
+locked native 256×256, dark slate player box, silver-white bevels, the supplied transparent
+`J7YX` lettering at the old block's position — 21 px cap height, same baseline,
+centred over `x 96…168` so it touches nothing — cleared recipe-book button,
 themed recipe-book panel.
 
 **Gameplay** — custom **blue Low Fire** (authored icy-blue flame, 37.5% of the block,
@@ -49,9 +49,9 @@ two ±3 steps, every step isolated — no blobs, no white), a calm dark deepslat
 (fine steps, no patches, side and top kept distinct), a calmer dirt and a grass
 block with a clean green→brown edge, an **ice-blue glowstone** that is a literal
 16 × 16 transcription of the supplied reference (seven fixed blues),
-a **respawn anchor re-copied from the reference sheet** (four identical lit sides
-plus one unlit, a static filled top that is the same for charge 1–4, a static
-bottom, identical crack network on every side), obsidian rolled back to the
+a **respawn anchor sliced 1:1 out of the supplied strip** (side0–side3, the filled
+top for charge 1–4, the bottom crack plate; charge 4 repeats side3 because the
+strip has four sides, and the unlit top is the pack's own), obsidian rolled back to the
 previous version, cleaned cobblestone/stone-brick families, bedrock with navy
 details, glass with transparency intact, cleaner cobweb, icy End Crystal entity
 (held icon untouched).
@@ -69,6 +69,13 @@ background, reduced explosion particles, toned hit/crit particles, and a
 **rebuilt custom sky** (dark space, ice-blue nebulae, 1 500 procedurally placed
 stars) that is seamless across all six cube faces and all twelve edges — no dark
 wedges, no colour steps, no egg-box pattern.
+
+## What changed in v9
+
+| # | Subject | Change |
+|---|---|---|
+| 1 | Respawn anchor | The supplied strip is sliced into six 16 × 16 tiles (3 px inset, box-averaged 1:1) → `side0`, `side1`, `side2`, `side3`, `top`, `bottom`. `side4` repeats `side3` (the strip has four side states, Vanilla asks for five). `top_off` is not in the strip and keeps the pack's unlit plate. |
+| 2 | Inventory branding | The supplied transparent `J7YX` lettering replaces `A7YZ`: cropped to its ink box, scaled to the same 21 px cap height, centred on the old block and bottom-aligned to the same baseline (rows 59–79). No white box — the alpha channel is used as delivered. |
 
 ## What changed in v8
 

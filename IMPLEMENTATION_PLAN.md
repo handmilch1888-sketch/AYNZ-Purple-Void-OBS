@@ -955,3 +955,74 @@ palette contents, and the preview renders `preview_sky.png`, `preview_apples.png
 camera, the 32 px apples in the hotbar/in-hand, the anchor in a real world, OptiFine
 or Skyboxify actually loading the cube map. No in-game test was possible here and
 none is claimed.
+
+---
+
+## 15. Phase 9 — anchor strip + supplied branding
+
+No texture in this phase was drawn: every pixel comes from the two uploaded
+images and nothing else in the pack was touched.
+
+### 15.1 Respawn anchor — literal 1:1 slice
+
+`image-7.png` (1344 × 756) contains six tiles of 174 × 174 px at columns
+`51 / 264 / 478 / 692 / 905 / 1119`, rows `291…464`. Each tile is cropped with a
+**3 px inset** (that removes the anti-aliased sheet background) and box-averaged
+to 16 × 16 — a pure area average, so every output texel is the mean of the
+reference pixels it covers (no sampling, no sharpening, no invented detail).
+
+| strip position | file |
+|---|---|
+| 1 | `respawn_anchor_side0.png` |
+| 2 | `respawn_anchor_side1.png` |
+| 3 | `respawn_anchor_side2.png` |
+| 4 | `respawn_anchor_side3.png` (+ `side4` = byte copy, Vanilla needs five side states for charge 0–4) |
+| 5 | `respawn_anchor_top.png` (filled top, used for charge 1–4) |
+| 6 | `respawn_anchor_bottom.png` |
+
+`respawn_anchor_top_off.png` is **not** in the strip; it keeps the pack's unlit
+plate, so no pixels had to be invented for it.
+
+### 15.2 Branding — supplied transparent lettering
+
+`image-19.png` (1728 × 576) already carries an alpha channel, so the white
+background simply is not part of the result. The glyphs are cropped to their ink
+box (1621 × 468), resampled in premultiplied space to a **21 px cap height**
+(73 × 21 — the old block's height, so the scale is identical) and composited into
+`gui/container/inventory.png`, bottom-aligned to the old baseline (row 79) and
+centred over `x 96…168`, which clears the player box on the left and the panel
+border at `x 173` on the right.
+
+### 15.3 File-level diff v8 → v9
+
+```
+assets/minecraft/textures/block/respawn_anchor_bottom.png
+assets/minecraft/textures/block/respawn_anchor_side0.png
+assets/minecraft/textures/block/respawn_anchor_side1.png
+assets/minecraft/textures/block/respawn_anchor_side2.png
+assets/minecraft/textures/block/respawn_anchor_side3.png
+assets/minecraft/textures/block/respawn_anchor_side4.png
+assets/minecraft/textures/block/respawn_anchor_top.png
+assets/minecraft/textures/gui/container/inventory.png
+```
+(`respawn_anchor_top_off.png` unchanged.)
+
+### 15.4 QC
+
+| # | Check | Result |
+|---|---|---|
+| 1 | eight anchor files, all 16 × 16 | ✅ |
+| 2 | tiles come from the strip (no drawn pixels) | ✅ (box average of the inset crops) |
+| 3 | side4 identical to side3 | ✅ (byte-identical) |
+| 4 | top/bottom static | ✅ (no `.mcmeta`) |
+| 5 | lettering has no white background | ✅ (alpha taken as delivered, ink box only) |
+| 6 | same cap height and baseline as the old block | ✅ (21 px, rows 59–79) |
+| 7 | no overlap with GUI elements | ✅ (x 96…168, border at 173) |
+| 8 | every other texture untouched | ✅ (byte-identical to v8) |
+| 9 | ZIP integrity + every PNG decodes | ✅ |
+
+**Known limitation, honestly:** the reference tiles are a 3D render, so their
+borders do not wrap (left vs. right column differ by ~23/255 on the sides and
+~36/255 on the bottom). A single block looks exactly like the reference; a wall of
+anchor blocks shows a seam between neighbours. Fixing that would require editing
+pixels, which this phase explicitly rules out.

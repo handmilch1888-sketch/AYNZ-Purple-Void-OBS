@@ -320,111 +320,32 @@ def authored_block(seed, palette, cuts, cells=4, octaves=2):
 # --------------------------------------------------------------------------- #
 # A7YZ logo (quality pass)
 # --------------------------------------------------------------------------- #
-LOGO_SIZE = (66, 21)     # matches the logo baked into the v3 GUI sheet
+LOGO_SRC = "image-19.png"   # transparent J7YX lettering (Phase 9)
+LOGO_SIZE = (66, 21)     # the box the old A7YZ block occupied
 LOGO_POS = (100, 59)     # same box the v3 sheet uses for the branding
 LOGO_LETTER_GAP = 8      # extra gap between glyphs at source resolution
 
 
-FONT_CANDIDATES = (
-    "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
-    "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf",
-    "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf",
-)
-
-
-def make_j_glyph(width=54, height=77):
-    """Draw the 'J' for the A7YZ -> J7YZ rename in the pack's own letter style.
-
-    The reference artwork only contains A, 7, Y and Z, so the J is rendered from
-    a serif face and then painted with the same ice-blue metal ramp, the same
-    dark outline and the same highlight direction the other glyphs use.
-    """
-    font = None
-    for path in FONT_CANDIDATES:
-        if Path(path).exists():
-            font = ImageFont.truetype(path, 86)
-            break
-    if font is None:
-        raise RuntimeError("no serif font found for the J glyph")
-    tmp = Image.new("L", (140, 140), 0)
-    ImageDraw.Draw(tmp).text((10, -6), "J", font=font, fill=255)
-    bbox = tmp.getbbox()
-    tmp = tmp.crop(bbox).resize((width, height), Image.Resampling.LANCZOS)
-    m = np.array(tmp).astype(np.float32) / 255.0
-
-    yy, xx = np.mgrid[0:height, 0:width].astype(np.float32)
-    t = np.clip((yy / height) * 0.85 + 0.05, 0, 1)
-    light = np.array([242, 250, 255], np.float32)
-    mid = np.array([146, 192, 226], np.float32)
-    dark = np.array([36, 80, 140], np.float32)
-    rgb = light + (mid - light) * np.clip(t * 1.6, 0, 1)[..., None]
-    late = (t > 0.60)[..., None]
-    rgb = np.where(late, mid + (dark - mid) * np.clip((t - 0.60) * 2.6, 0, 1)[..., None], rgb)
-
-    er = Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(3))
-    edge = np.clip(m - np.array(er).astype(np.float32) / 255.0, 0, 1)
-    rgb = rgb * (1 - edge[..., None] * 0.95) + np.array([16, 40, 74], np.float32) * (edge[..., None] * 0.95)
-    blur = Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(2))
-    gy, gx = np.gradient(np.array(blur).astype(np.float32) / 255.0)
-    lit = np.clip(-(gx * 0.8 + gy * 0.6), 0, 1)
-    lit = lit / (lit.max() + 1e-6)
-    rgb = rgb + (lit[..., None] * m[..., None]) * np.array([255, 255, 255], np.float32) * 0.6
-    alpha = np.clip((m - 0.30) / 0.30, 0, 1)
-    out = np.clip(np.dstack([rgb, alpha * 255]), 0, 255).astype(np.uint8)
-    return Image.fromarray(out, "RGBA")
-
-
 def extract_logo(target_w=LOGO_SIZE[0], target_h=LOGO_SIZE[1]):
-    """Alpha-matte the A7YZ lettering from the reference, downscale correctly.
+    """Return the J7YX lettering at the size of the old A7YZ block.
 
-    v1 downscaled straight (non-premultiplied) RGBA, which bleeds the colour
-    of fully transparent pixels into the edges and produces dirty fringes.
-    v2 premultiplies first, resizes each channel, unpremultiplies, then
-    sharpens -- no fringing, much cleaner letterforms.
-
-    Phase 4: the four glyphs are now cut apart at the three column minima of
-    the alpha profile and re-assembled with LOGO_LETTER_GAP extra pixels
-    between them (wider canvas, same glyph size) -> the letter spacing grows
-    while design, style and colours stay untouched.
+    The supplied image already carries its own alpha channel, so the white
+    background is simply not part of the result: the glyphs are cropped to
+    their ink box and resampled in premultiplied space (no colour bleed from
+    transparent pixels), keeping the pack's crisp 1-2 px strokes.
     """
-    im4 = Image.open(UPLOADS / "image-4.png").convert("RGB")
-    crop = im4.crop((700, 270, 1002, 372))          # lettering only
-    arr = np.array(crop).astype(np.float64)
-
-    border = np.concatenate([arr[0, :, :], arr[-1, :, :], arr[:, 0, :], arr[:, -1, :]])
-    bg = np.median(border, axis=0)
-
-    dist = np.sqrt(((arr - bg) ** 2).sum(axis=2))
-    alpha = np.clip((dist - 12.0) / 40.0, 0.0, 1.0)
-    rgb = np.where(
-        alpha[..., None] > 1e-6,
-        (arr - bg * (1.0 - alpha[..., None])) / np.maximum(alpha[..., None], 1e-6),
-        0.0,
-    )
-    logo = Image.fromarray(
-        np.dstack([np.clip(rgb, 0, 255), alpha * 255.0]).astype(np.uint8), "RGBA"
-    )
-
-    bbox = logo.getchannel("A").getbbox()
-    if bbox:
-        logo = logo.crop(bbox)
-
-    # --- replace the leading "A" with a "J" ----------------------------- #
-    # The reference lettering is A7YZ and the pack is branded J7YZ.  Only the
-    # first slot is touched: the 7/Y/Z glyphs stay pixel-identical and keep
-    # their original spacing, baseline and size.
-    aw = np.array(logo.getchannel("A")).astype(np.float64)
-    cols = aw.sum(0)
-    lo, hi = int(logo.width * 0.15), int(logo.width * 0.40)
-    first_gap = lo + int(np.argmin(cols[lo:hi]))
-    strip = logo.copy()
-    blank = Image.new("RGBA", (first_gap + 1, logo.height), (0, 0, 0, 0))
-    strip.paste(blank, (0, 0))
-    j = make_j_glyph(width=int(round(logo.height * 0.58)), height=logo.height)
-    strip.alpha_composite(j, dest=(max(0, (first_gap + 1 - j.width) // 2 + 2), 0))
-    logo = strip
-
-    logo = resize_premult(logo, (target_w, target_h))
+    # Phase 9: the branding is supplied as transparent lettering (image-19),
+    # so nothing has to be matted out of the GUI artwork any more.  The glyphs
+    # are cropped to their ink box, then scaled so the cap height is exactly
+    # the height of the old A7YZ block (21 px) -- same size, same baseline.
+    src = Image.open(UPLOADS / LOGO_SRC).convert("RGBA")
+    arr = np.array(src)
+    ys, xs = np.where(arr[..., 3] > 12)
+    if len(xs) == 0:
+        raise RuntimeError("the J7YX lettering image is empty")
+    crop = src.crop((int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1))
+    width = int(round(crop.width * target_h / crop.height))
+    logo = resize_premult(crop, (width, target_h))
 
     a = np.array(logo).astype(np.float64)
     a[..., 3] = np.clip((a[..., 3] / 255.0) ** 0.62 * 255.0, 0, 255)
@@ -1284,20 +1205,37 @@ def ra_render(art, lit=True):
     return Image.fromarray(img, "RGBA")
 
 
+ANCHOR_SHEET = "image-7.png"          # strip with the six reference tiles
+ANCHOR_COLS = ((51, 224), (264, 438), (478, 651), (692, 865), (905, 1078), (1119, 1292))
+ANCHOR_ROWS = (291, 464)
+ANCHOR_INSET = 3                      # drops the anti-aliased sheet background
+
+
 def build_respawn_anchor():
+    """Phase 9: 1:1 slice of the supplied strip -- no drawing, no filtering.
+
+    Each 174 px tile is cropped (3 px inset) and box-averaged down to 16x16,
+    which is a straight area average: every output texel is the mean of the
+    reference pixels it covers, so the result is the reference at 1:1 scale.
+    """
     out = STAGE / TEX / "block"
-    # Charge 0 is the same geometry, unlit.  Charges 1-4 share one identical
-    # texture -- the reference shows a single charged appearance, and the brief
-    # asks for 1..4 to look the same.
-    save_img(ra_render(RA_SIDE_ART, lit=False), out / "respawn_anchor_side0.png")
-    for charge in (1, 2, 3, 4):
-        save_img(ra_render(RA_SIDE_ART, lit=True),
-                 out / f"respawn_anchor_side{charge}.png")
-    # Underside never depends on the charge level.
-    save_img(ra_render(RA_BOTTOM_ART, lit=True), out / "respawn_anchor_bottom.png")
-    # Top: filled reference plate from charge 1 up, unlit below.
-    save_img(ra_render(RA_TOP_ART, lit=True), out / "respawn_anchor_top.png")
+    src = Image.open(UPLOADS / ANCHOR_SHEET).convert("RGB")
+    tiles = []
+    for c0, c1 in ANCHOR_COLS:
+        tiles.append(src.crop((c0 + ANCHOR_INSET, ANCHOR_ROWS[0] + ANCHOR_INSET,
+                               c1 + 1 - ANCHOR_INSET, ANCHOR_ROWS[1] + 1 - ANCHOR_INSET))
+                          .resize((16, 16), Image.Resampling.BOX))
+    names = ("respawn_anchor_side0.png", "respawn_anchor_side1.png",
+             "respawn_anchor_side2.png", "respawn_anchor_side3.png",
+             "respawn_anchor_top.png", "respawn_anchor_bottom.png")
+    for tile, name in zip(tiles, names):
+        save_img(tile, out / name)
+    # Vanilla asks for five side states; the strip supplies four, so the last
+    # one is repeated verbatim for charge 4 (no invented pixels).
+    save_img(tiles[3], out / "respawn_anchor_side4.png")
+    # The unlit top is not part of the strip -- keep the pack's own version.
     save_img(ra_render(RA_TOP_ART, lit=False), out / "respawn_anchor_top_off.png")
+
 
 # --------------------------------------------------------------------------- #
 # Menu background -- Phase 4: upload image-6, used byte-for-byte
@@ -1623,10 +1561,12 @@ def stage():
             dst.parent.mkdir(parents=True, exist_ok=True)
             sheet = Image.open(RESTORE / "inventory.png").convert("RGBA")
             d = ImageDraw.Draw(sheet)
-            d.rectangle([LOGO_POS[0] - 1, LOGO_POS[1] - 1,
-                         LOGO_POS[0] + LOGO_SIZE[0], LOGO_POS[1] + LOGO_SIZE[1]],
+            d.rectangle([LOGO_POS[0] - 8, LOGO_POS[1] - 1,
+                         LOGO_POS[0] + LOGO_SIZE[0] + 4, LOGO_POS[1] + LOGO_SIZE[1]],
                         fill=(180, 202, 222, 255))
-            sheet.alpha_composite(extract_logo(), dest=LOGO_POS)
+            logo = extract_logo()
+            sheet.alpha_composite(
+                logo, dest=(LOGO_POS[0] + (LOGO_SIZE[0] - logo.width) // 2, LOGO_POS[1]))
             save_img(sheet, dst)
         else:
             save_img(remap_greys(Image.open(src)), dst)
