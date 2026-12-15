@@ -1026,3 +1026,67 @@ borders do not wrap (left vs. right column differ by ~23/255 on the sides and
 ~36/255 on the bottom). A single block looks exactly like the reference; a wall of
 anchor blocks shows a seam between neighbours. Fixing that would require editing
 pixels, which this phase explicitly rules out.
+
+---
+
+## 16. Phase 10 — J7YX 200 SPECIAL (full purple redesign)
+
+Base: the previous build ZIP (`J7YX_100_Follower_Pack_1.21.11.zip`), unpacked
+and redesigned in place by `build_v10.py`. Nothing was rebuilt from scratch and
+no file outside the pack was changed.
+
+### 16.1 The colour pass
+
+`purple_core.purple_shift_array` moves every pixel whose hue lies between 150°
+and 275° with enough saturation into the violet range (274–290°), keeping
+saturation and value. Greens, browns, golds and reds are untouched, which is why
+grass, dirt, wood and gold keep their material colour while ice-blue, cyan and
+blue-grey all become purple. The pass runs over **every** PNG in the pack,
+including the OptiFine/MCPatcher sky, before the explicit redesigns below.
+
+Verified: `qa_v10.py` scans all 289 entries for pixels with hue 165–247° and
+saturation > 0.2 → **0 hits**.
+
+### 16.2 Authored textures
+
+| file(s) | how |
+|---|---|
+| `stone`, `smooth_stone` | periodic (integer-frequency) sinusoid noise → 6-step grey-violet ramp, 7 lavender flecks; tiles exactly |
+| `deepslate`, `deepslate_top` | same field, vertical grain, ramp in dark violet, one wrapping vein |
+| `obsidian` | near-black ramp + one smooth wrapping vein + a dim echo |
+| `glowstone` | four 8 × 8 panels, dark 1 px separators, one bright core per panel |
+| stone/deepslate family + `bedrock` | luminance transferred onto the matching ramp (structure preserved) |
+| `totem_of_undying` | luminance → purple ramp, 8 eye pixels repainted (lila/lavender/purple) + 4 dim silver sparks |
+| `enchanted_golden_apple` | stem pixels re-hued to violet, 2 silver rim sparks |
+| `enchanted_glint_item/_armor` | 5 interfering periodic wave fields → snaking ribbons, 32-colour palette |
+| `end_crystal` | purple remap + mild facet contrast |
+| `inventory.png` | v3 sheet re-mapped onto an 8-step deep-purple ramp, lettering band interpolated away, shimmer, J7YX wordmark |
+| `pack.png` | new 512² cover |
+| `panorama_overlay.png` | new generated purple-void painting + "Home Sweet Home", 192-colour palette |
+| `sweep_*.png` | fully transparent (attack swipe removed) |
+
+### 16.3 3D weapons
+
+`models/item/mace.json` — 7 boxes: shaft, two grip bands, head base, head body,
+crown, void-core tip; `models/item/trident.json` — 11 boxes: shaft, two bands,
+crossbar, three prongs + three tips, socket glow. Both use a single 32 × 32
+material atlas and carry their own `display` block for third person, first
+person, GUI, ground and item frame. `items/mace.json`, `items/trident.json` and
+`items/trident_throwing.json` point every context at these models, so the
+vanilla "special" trident renderer is not involved.
+
+### 16.4 QC (file level)
+
+| check | result |
+|---|---|
+| ZIP `testzip` | clean |
+| entries | 289 (282 base + 7 new, 0 removed) |
+| PNGs decode | 289 / 289 |
+| JSON + mcmeta parse | all |
+| model texture references resolve | yes (shield_blocking → vanilla `dark_oak_planks` is intentional) |
+| `pack.mcmeta` formats | `[75, 0]` / `[75, 0]` |
+| remaining saturated blue/cyan pixels | 0 |
+| ZIP size | 1 956 808 B vs 2 291 907 B (v7) |
+
+**Not tested in a Minecraft client** — none available in this environment.
+Geometry, transforms and particle behaviour are therefore unverified in-game.

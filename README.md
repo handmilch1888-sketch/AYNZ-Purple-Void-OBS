@@ -1,123 +1,138 @@
-# AYNZ-Purple-Void-OBS
+# J7YX 200 SPECIAL
 
-**J7YX 100 Follower Pack** — Minecraft Java Edition **1.21.11** resource pack.
-Made by **PARZ1WAL**. Current build: **v9** — the respawn anchor is a literal 1:1
-slice of the supplied strip and the inventory branding is the supplied transparent
-**J7YX** lettering. Everything else (sky, both 32 × 32 apples, blocks, GUI, items)
-is unchanged from v8 — see [What changed in v9](#what-changed-in-v9).
+**Purple Void Clean PvP — Minecraft Java Edition 1.21.11 resource pack.**
+The full purple redesign of the J7YX project, built on top of the existing pack
+(not a fresh start): every texture that used to be ice-blue now lives in one
+violet palette, and the pack grew a 3D mace, a 3D trident, custom stone,
+deepslate, obsidian and glowstone, a new glint, a redesigned inventory with the
+J7YX wordmark, a new title screen and a new cover.
 
-## Deliverables
+* **Build:** `python3 build_v10.py` → `J7YX_200_Special_1.21.11.zip`
+* **Base:** the previous build (`J7YX_100_Follower_Pack_1.21.11.zip`), unpacked
+  and redesigned in place; nothing outside the pack is touched
+* **Files:** 289 · **Pack format:** 75 (1.21.11)
 
-| File | Description |
+---
+
+## Palette
+
+| role | colour |
 |---|---|
-| `J7YX_100_Follower_Pack_1.21.11.zip` | Installable resource pack (**282 files**, **2 135 871 B** / 2.04 MiB) — drop into `.minecraft/resourcepacks/`, do not unzip |
-| `IMPLEMENTATION_PLAN.md` | Technical spec: colour system, feature details, verification, the pack/OptiFine/mod split |
-| `build_pack.py` | Deterministic generator — rebuilds every asset from the Vanilla 1.21.11 assets |
-| `preview_inventory.png` | Rendered preview of the finished inventory + Totem |
-| `preview_fire.png` | Blue Low Fire — 12 animation frames at block scale (the same texture drives ground fire and the burning overlay) |
-| `preview_anchor.png` | Respawn anchor — all five charge states, underside, unlit top and four frames of the animated top |
-| `preview_blocks_p4.png` | The reworked blocks, each tiled 2×2 so the tiling seams are visible |
-| `preview_items_p4.png` | Netherite set, mace, elytra, wind charge, ender pearl, both golden apples |
-| `preview_apples.png` | Golden apple vs. enchanted golden apple (v8: both 32 × 32, 1:1 from the references) |
-| `preview_sky.png` | The rebuilt v8 sky cube map — all six faces, as they sit in `sky1.png` |
-| `preview_blocks_p7.png` | Stone, glowstone, deepslate side and top (v7) |
-| `backup/J7YX_100_Follower_Pack_1.21.11_v7.zip` | Backup of the previous version (v7, 2 291 907 B) |
-| `backup/J7YX_100_Follower_Pack_1.21.11_v6.zip` | Older backup |
-| `backup/J7YX_100_Follower_Pack_1.21.11_v5.zip` | Older backup |
-| `backup/J7YX_100_Follower_Pack_1.21.11_v4.zip` | Older backup (also in git history, `2139ad8`) |
-| `assets/minecraft/optifine/sky/world0/` | J7YX Ice-Blue Space cubemap, 6 × 384 px faces (OptiFine / Skyboxify) |
-| `assets/minecraft/mcpatcher/sky/world0/` | The same cubemap on the classic MCPatcher path |
-| `restore/v3/` | The exact v3 files that v5 rolls back to, kept so the build stays reproducible |
+| void | `#0C0914` → `#22162F` |
+| deep violet | `#34204F` |
+| royal purple | `#543486` |
+| purple | `#7C4AC4` |
+| lila | `#A270E4` |
+| lavender | `#C8A8F8` |
+| silver | `#C4C4D6` / `#ECECF8` |
 
-## Contents
+Everything blue, cyan, ice-blue or silver-blue in the old build is mapped into
+this range by one global pass (`purple_core.purple_shift_array`). The check
+`qa_v10.py` scans **every** PNG in the pack for saturated cyan/blue pixels —
+result: **0**.
 
-**GUI** — icy-blue inventory and container GUI family, grey→icy-blue palette remap at
-locked native 256×256, dark slate player box, silver-white bevels, the supplied transparent
-`J7YX` lettering at the old block's position — 21 px cap height, same baseline,
-centred over `x 96…168` so it touches nothing — cleared recipe-book button,
-themed recipe-book panel.
+---
 
-**Gameplay** — custom **blue Low Fire** (authored icy-blue flame, 37.5% of the block,
-same texture drives ground fire *and* the burning overlay), Low Shield (first-person
-transforms), Small Totem Pop (`fixed` transform), custom ice-blue enchantment glint for
-items *and* armour (re-authored: ~2.4× the bright coverage of v3, denser texture for the
-armour glint so it reads on worn armour in third person), blue-eyed Totem of Undying
-(exactly 8 pixels).
+## What changed against the previous build
 
-**World** — **stone** flattened to a near-uniform grey slab (one base tone plus
-two ±3 steps, every step isolated — no blobs, no white), a calm dark deepslate
-(fine steps, no patches, side and top kept distinct), a calmer dirt and a grass
-block with a clean green→brown edge, an **ice-blue glowstone** that is a literal
-16 × 16 transcription of the supplied reference (seven fixed blues),
-a **respawn anchor sliced 1:1 out of the supplied strip** (side0–side3, the filled
-top for charge 1–4, the bottom crack plate; charge 4 repeats side3 because the
-strip has four sides, and the unlit top is the pack's own), obsidian rolled back to the
-previous version, cleaned cobblestone/stone-brick families, bedrock with navy
-details, glass with transparency intact, cleaner cobweb, icy End Crystal entity
-(held icon untouched).
+192 files changed, 7 added, 0 removed.
 
-**Items** — full-length Vanilla swords and tools with subtle polish, netherite /
-mace / wind charge rolled back to the previous versions, trident,
-**golden apple** and **enchanted golden apple** re-transcribed 1:1 from the original
-references at **32 × 32** (the only two 32 px textures in the pack — the rest stays
-16 × 16; warm gold body, brown stem, the enchanted one with its closed purple rim and
-lavender flecks, plus its own model override), icy XP bottle, brighter ender pearl,
-**elytra** in white/silver/ice (item, broken item and the entity wing texture).
+### Blocks (32 files)
+* `stone`, `smooth_stone` — new, drawn from scratch on a seam-free periodic
+  noise field: near-uniform grey with a violet cast and a few discreet
+  lavender flecks.
+* `deepslate`, `deepslate_top` — new: dark violet, vertical grain on the sides,
+  one quiet energy vein that wraps with the texture.
+* `obsidian` — new "clean void": near-black violet base, one smooth wrapping
+  vein, no bright spots that flicker while running.
+* `glowstone` — new: four purple panels with dark separators and one bright
+  core each.
+* `stone_bricks`, `cobblestone`, `mossy_*`, `cracked_*`, `chiseled_*`,
+  `deepslate_bricks`, `deepslate_tiles`, `cobbled_deepslate`,
+  `polished_deepslate`, `bedrock` — structure kept, recoloured onto the new
+  stone/deepslate ramps so the whole stone family matches.
+* fire, anchor, glass, cobweb, grass, dirt and the rest were not redrawn —
+  they only went through the purple remap.
 
-**Atmosphere** — the uploaded title artwork used **byte-for-byte** as the title
-background, reduced explosion particles, toned hit/crit particles, and a
-**rebuilt custom sky** (dark space, ice-blue nebulae, 1 500 procedurally placed
-stars) that is seamless across all six cube faces and all twelve edges — no dark
-wedges, no colour steps, no egg-box pattern.
+### Items (30 files)
+* Totem of Undying — purple body, four lila eye pixels per eye area with silver
+  sparkles; the silhouette is untouched.
+* Enchanted Golden Apple — purple stem, two silver rim sparks, gold body kept;
+  the plain Golden Apple stays gold and untouched.
+* Mace + Trident — **new 3D models** (`models/item/mace.json`,
+  `trident.json`, `items/*.json` definitions, 32 × 32 material atlases).
+  Seven boxes for the mace (stepped, faceted head, wrapped grip), eleven for the
+  trident (shaft, two bands, crossbar, three prongs with tips, socket glow).
+  Both are plain `minecraft:model` models, so they render in the hotbar, in the
+  hand and on the ground without any mod.
+* everything else (swords, tools, armour items, ender pearl, wind charge,
+  elytra, …) — purple remap only.
 
-## What changed in v9
+### GUI (114 files)
+* `gui/container/inventory.png` — rebuilt in the deep purple palette, band of
+  the old lettering interpolated away, soft purple shimmer, J7YX wordmark in
+  the branding slot (20 px cap height, same baseline, no overlap with the
+  player box or the panel border).
+* every other container sheet, hud sprite and slot icon — purple remap.
 
-| # | Subject | Change |
-|---|---|---|
-| 1 | Respawn anchor | The supplied strip is sliced into six 16 × 16 tiles (3 px inset, box-averaged 1:1) → `side0`, `side1`, `side2`, `side3`, `top`, `bottom`. `side4` repeats `side3` (the strip has four side states, Vanilla asks for five). `top_off` is not in the strip and keeps the pack's unlit plate. |
-| 2 | Inventory branding | The supplied transparent `J7YX` lettering replaces `A7YZ`: cropped to its ink box, scaled to the same 21 px cap height, centred on the old block and bottom-aligned to the same baseline (rows 59–79). No white box — the alpha channel is used as delivered. |
+### Menu / cover (2 files)
+* `pack.png` — new 512 × 512 cover: void gradient, purple glow, J7YX wordmark,
+  "200 SPECIAL", silver frame.
+* `gui/title/background/panorama_overlay.png` — new title background with
+  **"Home Sweet Home"**.
+* `pack.mcmeta` — "J7YX 200 SPECIAL / Purple Void Clean PvP / Made by Parsival".
 
-## What changed in v8
+### Sky (2 files) and misc
+* `optifine/sky/world0/sky1.png` and `mcpatcher/sky/world0/sky1.png` — the
+  nebula cubemap is remapped to violet; it stays one and the same image, so all
+  six faces and every edge still line up.
+* `misc/enchanted_glint_item.png`, `enchanted_glint_armor.png` — new glint:
+  snaking purple ribbons from four directions, built from interfering periodic
+  wave fields, 32-colour palette.
+* `entity/end_crystal/end_crystal.png` — purple, slightly stronger facets.
+* `particle/sweep_*.png` (8 frames) — transparent: the attack-swipe arc is
+  gone. Explosion, crit, damage and enchanted-hit particles stay.
 
-v8 keeps v7 as its base. Only the subjects below were touched — everything else is
-either byte-identical or the same pixels in a smaller PNG file.
+---
 
-| # | Subject | Change |
-|---|---|---|
-| 1 | Golden apple, enchanted golden apple | Both rebuilt at **32 × 32** as a 1:1 transcription of the two references (15-tone palette, no invented shading). The two designs stay separate. |
-| 2 | Sky cube map | Rebuilt with a new seam blend and latitude floor, a vertical de-pinch of the polar rows and 1 500 true 3-D-projected stars. Seamless on every edge and corner. |
-| 3 | Respawn anchor | Sides, top, top-off and bottom re-sampled from the reference sheet; static top/bottom; charge states only ever get brighter. |
-| 4 | Inventory GUI | Branding renamed **A7YZ → J7YZ**, same font size, spacing, baseline and ice-blue style. Only the inventory sheet changes; every other container GUI is untouched. |
-| 5 | Every PNG | Lossless recompression (`optimize`, deflate level 9, pixel-identical verification). Saves 276 KiB. |
+## Performance — what was actually done
 
-Net effect: **−156 036 B (−6.8 %)** against v7 with no quality loss — faster to
-load, and no visual regression.
+* every PNG re-encoded losslessly (pixels verified identical before replacing);
+* the title overlay is a 192-colour palette image — visually identical in a
+  side-by-side check, ~60 % smaller;
+* the glint is a 32-colour palette image;
+* the attack-swipe particle frames are fully transparent (no overdraw);
+* no extra animations were added, the totem/anchor/fire animation metadata is
+  unchanged;
+* **ZIP: 1 956 808 B** against 2 291 907 B in v7 (−14.6 %) and 2 138 828 B in
+  the previous build (−8.5 %).
 
-## Explicitly not included
+No FPS numbers are claimed: a resource pack cannot be benchmarked here, and no
+in-game test was possible. If you want more frames, use a performance mod
+(e.g. G1axFixer / Sodium) separately — **no mod files are included in the pack**.
 
-* **Fullbright** — not added.
-* **Wool, ores, water, lava** — untouched by request.
-* **Block-break particle removal / crystal-only explosion culling** — not possible in a
-  pure resource pack; §5–§6 of the implementation plan contain a concrete Fabric plan.
-* **The custom sky needs a skybox-capable client** — OptiFine, or Fabric with
-  Skyboxify. The cube map ships in `optifine/sky/world0/` (duplicated on the
-  MCPatcher path), so it works with the native OptiFine sky feature instead of a
-  mod being *required*; with a plain Vanilla client the pack simply shows the
-  Vanilla sky and everything else works unchanged.
+---
 
-## Build
+## Technical limits / honesty
 
-```bash
-python3 build_pack.py
-```
+* **Not tested in a Minecraft client.** There is no Minecraft installation in
+  this environment. Everything below is a *file* check.
+* The glint, fire and anchor animations reuse the exact frame layouts they had
+  before; the new glint texture is a single 128 × 128 image, as before.
+* `Top-off` of the respawn anchor and the sky keep their previous geometry.
+* `models/item/shield_blocking.json` references the vanilla
+  `block/dark_oak_planks` texture; that is intentional and resolves against the
+  vanilla assets (it is not missing from the pack by mistake).
+* The title screen text "Home Sweet Home" is baked into the overlay image. A
+  resource pack cannot rename the "Leave Server" button without a language
+  override, and that button must keep its function.
+* The pack name in the launcher comes from the ZIP file name
+  (`J7YX_200_Special_1.21.11`); `pack.mcmeta` carries the display text.
 
-Requires `pillow` and `numpy`, plus the extracted 1.21.11 client assets at
-`/tmp/vanilla-1.21.11/assets/minecraft`.
+## File checks that were run
 
-## Recommended settings
-
-* Menu Background Blur → **0 %** (otherwise the title artwork is blurred).
-* GUI Scale → **2 or 3**.
-* For the sky, **OptiFine** or **Fabric + Skyboxify** is required; a performance
-  mod such as **G1axFixer** is recommended for framerate, but is *not* part of the
-  pack and does not change how it looks.
+`qa_v10.py` verifies: ZIP opens and passes `testzip`, 289 entries, every PNG
+decodes, every JSON/`.mcmeta` parses, every model texture reference resolves,
+`pack.mcmeta` is `min_format`/`max_format` `[75, 0]`, all textures are 16 × 16
+except the two apples (32 × 32) plus the sky, overlay, cover and glint sheets,
+and no texture contains saturated cyan/blue pixels.
