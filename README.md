@@ -33,6 +33,28 @@ result: **0**.
 
 ---
 
+## What changed in v11
+
+| area | change |
+|---|---|
+| Totem | vanilla-gold body, four-pixel lila eyes (white / pink-lilac / pink-lilac / dark lila) |
+| Apples | amber "unconventional" gold plus a green leaf with a pink-green accent; OP gap keeps its purple rim and stem |
+| Obsidian | the purple stripe is removed, clean void base stays |
+| Stone / Grass | very light calm stone, cleaner greener grass top; dirt, gravel and the brick family untouched |
+| Cobweb | clean square web, white lines on transparent |
+| Sky | new seamless 3D nebula cubemap — measured seam difference **0.0/255** on all 8 cube edges |
+| Trident / Apples | smaller in the hand via display transforms (hotbar unchanged) |
+| Glint | item mid, armour ~45 % stronger |
+| Inventory | new supplied J7YX script logo in the branding slot |
+| Home | supplied nebula background, **no custom text** |
+| Cover | supplied cover art, palette cleaned of navy pixels |
+| Recipe book | book button fully transparent |
+| Sound | shield break louder/pitch-shifted (vanilla samples, no new audio) |
+
+Not possible with a plain pack (documented, not faked): Blast-Protection-only red
+armour, per-item glint strength, and a true small totem pop separate from the totem
+texture. The sky needs OptiFine or Fabric + Skyboxify.
+
 ## What changed against the previous build
 
 192 files changed, 7 added, 0 removed.

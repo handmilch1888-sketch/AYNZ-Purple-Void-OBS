@@ -1090,3 +1090,58 @@ vanilla "special" trident renderer is not involved.
 
 **Not tested in a Minecraft client** — none available in this environment.
 Geometry, transforms and particle behaviour are therefore unverified in-game.
+
+---
+
+## 17. Phase 11 — totem, apples, obsidian, grass, stone, cobweb, sky, trident, glint
+
+Base: the v10 build (`/tmp/base/v10_base.zip`, identical to the committed
+`J7YX_200_Special_1.21.11.zip` of commit `52863d7`). Build script `build_v11.py`,
+checkpoints written to `/tmp/cp11/c1_textures.zip` and `/tmp/cp11/c2_sky.zip`.
+
+### 17.1 What was touched
+
+| file | change |
+|---|---|
+| `item/totem_of_undying.png` | vanilla-gold body restored, four eye pixels per eye: white (top-left), pink-lilac (top-right), pink-lilac (bottom-left), dark lila (bottom-right) |
+| `item/golden_apple.png` | warmer amber "unconventional" gold + green leaf with a pink-green accent |
+| `item/enchanted_golden_apple.png` | same gold + leaf, keeps the purple rim and purple stem |
+| `block/obsidian.png` | the drawn purple stripe is gone; the clean void base remains |
+| `block/stone.png` | very light, calm grey (5 steps, no speckles) |
+| `block/grass_block_top.png` | three calm greens instead of the noisy mix |
+| `block/cobweb.png` | clean square web: frame, two diagonals, cross, inner square — white on transparent |
+| `optifine|mcpatcher/sky/world0/sky1.png` | new sky: one continuous 3D nebula field, 6 faces, 1152 × 768 |
+| `models/item/trident.json` | 1st/3rd-person scale 0.62 (smaller in hand) |
+| `models/item/golden_apple.json` (new), `enchanted_golden_apple.json` | 1st/3rd-person scale 0.62, hotbar untouched |
+| `misc/enchanted_glint_item.png` / `_armor.png` | item glint mid, armour glint ~45 % stronger |
+| `gui/book.png` (new) | fully transparent recipe-book button |
+| `sounds.json` (new) | `item.shield.break` re-uses the vanilla cracks at pitch 1.15–1.25 |
+| `gui/container/inventory.png` | new supplied J7YX script logo (78 × 25) in the branding slot |
+| `gui/title/background/panorama_overlay.png` | supplied nebula, **no custom text** |
+| `pack.png` | supplied cover, 512², navy pixels pushed to violet |
+
+### 17.2 Sky seam check (real measurement, not a visual guess)
+
+All six faces are sampled from one 3D fBm field, normalised once for the whole
+cube and projected with a consistent right-handed basis. `sky_seam_report()`
+compares every pair of edges that point in the same direction:
+
+```
+8 edge pairs, worst max difference 0.0, worst mean 0.0 (out of 255)
+```
+
+Stars are kept 2 px away from the edges so they cannot create a 1-pixel seam.
+
+### 17.3 Not possible with a plain resource pack (documented, not faked)
+
+* **Blast Protection → red armour.** Vanilla item models cannot look at an
+  enchantment. This needs OptiFine/CIT (item NBT/`display.Name` matching),
+  CIT-Resewn or a server/mod-side solution. Nothing was invented.
+* **Different glint strength per item** (e.g. shield weaker). The pack can only
+  ship the item glint and the armour glint; every item shares one file.
+* **"Small Totem Pop"** has no separate texture/model in the pack — the totem
+  flicker uses `totem_of_undying.png`, so it automatically shares the new eyes.
+* **Sky** needs OptiFine or Fabric + Skyboxify; vanilla cannot read
+  `optifine/sky` at all.
+* **Shield break sound**: no audio encoder in this environment, so the vanilla
+  crack sounds are re-used with louder/higher parameters instead of a new OGG.
