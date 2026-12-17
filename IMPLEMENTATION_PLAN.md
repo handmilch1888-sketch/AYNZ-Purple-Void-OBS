@@ -1145,3 +1145,61 @@ Stars are kept 2 px away from the edges so they cannot create a 1-pixel seam.
   `optifine/sky` at all.
 * **Shield break sound**: no audio encoder in this environment, so the vanilla
   crack sounds are re-used with louder/higher parameters instead of a new OGG.
+
+---
+
+## 18. v12 — Komplett-Fix ("J7YX 200 Follower Special")
+
+`build_v12.py` starts from the shipped v11 ZIP and writes five checkpoints into
+`/tmp/cp12` (`c1_textures`, `c2_sky`, `c3_models`, `c4_branding`, `c5_final`).
+
+### 18.1 Decisions that changed v11
+
+* **Sky.** The 3 × 2 atlas was geometrically correct but the *vanilla* renderer can
+  never map it, so it produced cube edges, black triangles and a yellow sun triangle.
+  It is deleted from the pack; the seamless atlas lives in `extras/skybox_mod/`
+  (Skyboxify / OptiFine / Nuit) with its 0.0-seam report preserved. In-pack only
+  `textures/environment/clouds.png` remains: periodic value noise (4/8/16 cells),
+  alpha ramp 0.42 → 0.82, lavender-white tint — wraps exactly on all four edges.
+* **Mace / trident overrides.** `items/mace.json`, `models/item/mace.json`,
+  `items/trident.json`, `items/trident_throwing.json`, `models/item/trident.json` and
+  the two `*_3d.png` helper textures are deleted so vanilla models/proportions return.
+  The trident in-hand size is only touched through
+  `models/item/trident_in_hand.json` (display scale 0.72 third person, 0.68 first
+  person) — hotbar/GUI size untouched.
+* **Trident icon.** Vanilla's own `item/trident.png` is a 32 × 32 upright sprite; the
+  new icon follows that layout: 10 px wide head (vanilla ≈ 9), pale tips, pink-lilac
+  base accents, silver shaft with highlight column and butt cap. Four frames
+  (`frametime 3`, `interpolate true`) carry a droplet down each prong tip.
+* **Apple split.** `golden_apple` is vanilla again (texture + display), only
+  `enchanted_golden_apple` keeps the custom model — flip one line in `build_models()`
+  to make it vanilla as well.
+* **Title screen.** `panorama_overlay.png` is built from `art/title_clouds.png`
+  (`generate_image`, purple clouds, no galaxy). Its hard lower band is removed by
+  mirroring the sky above the seam row and cross-fading a 14 px blurred copy in a
+  ±95 px band, which hides the mirror line and adds depth. The J7YX logo
+  (`image-28.png`, never redrawn) sits in `gui/title/minecraft.png` at 620 × 256 of
+  the 1024 × 256 slot, so it stays clear of the buttons.
+* **Glint.** Same source ramp as v11, item ×1.30 +10, armour ×1.75 +18, quantised to
+  48 colours (no white clipping bands).
+* **Shield break.** First time a real OGG is generated: five inharmonic partials
+  (282/659/1183/1867/2711 Hz) + 38 s⁻¹ noise decay, 420 ms, peaks at 0.82, written
+  with libsndfile (`SOUNDFILE` VORBIS). `sounds.json` keeps the event map and points
+  `item.shield.break` at `item/shield/break_j7yx`, volume 1.0, pitch 1.0.
+
+### 18.2 Particle transparency — side effects (as ordered, documented)
+
+Made fully transparent: `critical_hit`, `sweep_0..7`, `explosion_0..15`,
+`gust_0..11` (wind charge), `small_gust_0..6` (mace smash), `big_smoke_0..11`.
+Those are the particles' *own* textures, so crit feedback, sweep trails, explosion
+puffs, wind-charge gusts, mace smash dust and big smoke become invisible.
+Shared textures (`generic_*`, `flash`, `flame`, `lava`, `glitter_*`, `spark_*`,
+`effect_*`, `bubble*`, `soul_*`, `sculk_*`, `damage`, `enchanted_hit`, block/item
+particles) are untouched — blanking them would also delete block-break, fire, lava
+and damage feedback.
+
+### 18.3 Still not possible with a plain pack
+
+* Per-enchantment armour colour (CIT/mod only) — template in `extras/cit_resewn/`.
+* Sky colour / skybox without a mod; 3D animated trident tips (EMF/ETF only).
+* Shield glint weaker than item glint: both share the same glint texture.

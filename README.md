@@ -158,3 +158,52 @@ decodes, every JSON/`.mcmeta` parses, every model texture reference resolves,
 `pack.mcmeta` is `min_format`/`max_format` `[75, 0]`, all textures are 16 × 16
 except the two apples (32 × 32) plus the sky, overlay, cover and glint sheets,
 and no texture contains saturated cyan/blue pixels.
+
+---
+
+# v12 — "J7YX 200 Follower Special" (Komplett-Fix)
+
+Build: `build_v12.py` (on top of the shipped v11 ZIP), QA: `qa_v12.py`,
+checkpoints `/tmp/cp12/c1_textures … c5_final`.
+
+| # | Point | What changed | File(s) |
+|---|---|---|---|
+| 1 | Pack title | `description = "J7YX 200 Follower Special\nMade by Parsival"` | `pack.mcmeta` |
+| 2 | Cover | supplied image 1:1, only scaled to 512² (no recolour, no new motif) | `pack.png` |
+| 3 | Home / title | new purple cloud background, mirror seam hidden in a haze band, J7YX logo in the title slot, menu buttons free | `gui/title/background/panorama_overlay.png`, `gui/title/minecraft.png` |
+| 4 | Sky | broken 3×2 atlas **deleted**; vanilla-safe purple `clouds.png`; seamless cubemap moved to `extras/skybox_mod/` for Skyboxify/OptiFine | `textures/environment/clouds.png` |
+| 5 | Mace | 3D override + `items/mace.json` removed → vanilla shape, clean lilac sprite | `items/mace.json`, `models/item/mace.json`, `textures/item/mace.png` |
+| 6 | Trident | vanilla 3D renderer restored, own 32² upright trident (purple head, silver shaft), 4-frame water-droplet `.mcmeta`, smaller in hand | `textures/item/trident.png(.mcmeta)`, `models/item/trident_in_hand.json` |
+| 7 | Elytra | lilac/pink wings, silhouette kept, no blue | `item/elytra.png`, `item/elytra_broken.png`, `entity/equipment/wings/elytra.png` |
+| 8 | Golden apple | vanilla texture and vanilla display, OP apple stays custom | `textures/item/golden_apple.png` |
+| 9 | Blast Protection | CIT-Resewn template + six red equipment textures (optional, mod-only) | `extras/cit_resewn/` |
+| 10 | Shield break | own 420 ms metallic OGG, `sounds.json` merged, volume 1.0 / pitch 1.0 | `sounds/item/shield/break_j7yx.ogg`, `sounds.json` |
+| 11 | Particles | 56 uniquely assignable textures made fully transparent | `textures/particle/{critical_hit,sweep_*,explosion_*,gust_*,small_gust_*,big_smoke_*}` |
+| 12 | Glint | item glint ×1.30, armour glint ×1.75 (violet, no white clipping) | `misc/enchanted_glint_item.png`, `misc/enchanted_glint_armor.png` |
+| 13 | Stone | pure neutral grey, five light tones, 4–5 px strokes, tileable, no noise | `textures/block/stone.png` |
+| 14 | FPS | sky atlas (−764 KiB), 3D weapon models and `*_3d.png` removed, lossless PNG re-compression | whole pack |
+| 15 | Delivery | `J7YX_200_Special_v12_1.21.11.zip`, 316 entries, 835 707 B | — |
+
+## v12 technical checks (`qa_v12.py`)
+
+* ZIP opens, `testzip` clean, 316 entries, SHA-256 `5c833e365b2a5bf0e0954edede78005507a43d08ce9dde79d5c9a8cb2dd53938`
+* every PNG decodes, every JSON and `.mcmeta` parses
+* `pack.mcmeta`: `min_format`/`max_format` `[75, 0]`, description = two lines
+* `trident.png` = 128 × 32 sheet (4 frames), `trident.png.mcmeta` animation `[0,1,2,3,2,1]`, frametime 3
+* shield OGG decodes with libsndfile 1.2.2: 18 522 samples @ 44.1 kHz = 420 ms, peak 0.82
+* blue-pixel scan: only `pack.png` (155 of 262 144 px, 0.06 %) — the supplied cover is
+  used 1:1 as ordered, everything else is blue-free
+* removed: mace + trident model/item overrides, `*_3d.png`, `optifine/` + `mcpatcher/` sky
+* `enchanted_glint_entity.png` does **not** exist in 1.21.11 (checked against the
+  vanilla asset index) — entity/armour glint uses `enchanted_glint_armor.png`
+
+## v12 limits
+
+* **Nicht im Minecraft-Client getestet.** No client is available here; all checks are file checks.
+* Sky *colour* cannot be changed by a plain pack — the dome stays vanilla, only the
+  cloud layer is purple. Cubemap needs Skyboxify/OptiFine (`extras/skybox_mod/`).
+* Blast-Protection-red needs CIT-Resewn (+ optional "Show me your blast protection"), see `extras/cit_resewn/README.md`.
+* A 3D animation of the trident *tips* in the hand would need EMF/ETF; the droplet
+  animation is on the 2D item texture only, not faked.
+* Transparent particles: crit, sweep, explosion, wind-charge gust, mace-smash gust and
+  big smoke no longer show at all — that is the visual side effect of the request.
