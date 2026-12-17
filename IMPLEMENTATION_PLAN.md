@@ -1203,3 +1203,48 @@ and damage feedback.
 * Per-enchantment armour colour (CIT/mod only) — template in `extras/cit_resewn/`.
 * Sky colour / skybox without a mod; 3D animated trident tips (EMF/ETF only).
 * Shield glint weaker than item glint: both share the same glint texture.
+
+---
+
+## 19. v13 — Fix & Politur
+
+`build_v13.py` baut auf dem v12-ZIP auf, Checkpoints `c1_branding_home`,
+`c2_items_mace_trident`, `c3_blastprot`, `c4_blocks_deepslate_audit`,
+`c5_glowstone`, `c6_final` in `/tmp/cp13`.
+
+### 19.1 Titelbild
+Nur der Override `gui/title/minecraft.png` wird gelöscht, damit die Vanilla-Wortmarke
+zurückkommt. `panorama_overlay.png` wird nicht angefasst (Hash-Vergleich v12↔v13 in
+`qa_v13.py`). Damit sind Wortmarke, Buttons und „Home"-Bereich wieder rein Vanilla.
+
+### 19.2 Mace & Trident
+* Mace: Vanilla-Silhouette (16×16, 99 sichtbare Pixel) bleibt; zwei Rampen — Körper
+  `P3→LIL→LIL2→PALE`, Griff `DEEP→P2→P3→LIL` — getrennt über eine Diagonale
+  (Grip-Maske von (1,14) nach (8,8)). Kein Blau, keine Cyan-Akzente.
+* Trident: **echtes Vanilla-Sprite** (16×16, diagonale Form, weiße Zacken) als Basis.
+  Nur Pixel mit `0.30 < hue < 0.62` und `sat > 0.10` (Türkis-Stiel, 32 Pixel) werden
+  auf Hue 279° umgefärbt. `.mcmeta` und `trident_in_hand.json` entfallen → keine
+  Animation, keine Display-Skalierung, Vanilla-Proportionen.
+
+### 19.3 Blast Protection (CIT)
+`build_v13.py::build_cit()` erzeugt 32 `.properties` (4 Slots × 7 Materialien + 4
+generische) und 20 rote 64×32-Texturen (Körper + Leggings, je `blast_x.png` und
+`blast_x_layer_1/2.png`). Zusätzlich entsteht das installierbare
+`J7YX_BlastProtection_CIT_1.21.11.zip`. Rot: `R = 0.42+0.58·L`, `G = 0.04+0.13·L`,
+`B = 0.04+0.11·L`. **Ohne CIT Resewn bleibt es unsichtbar** — das ist keine
+Pack-Lösung und wird auch nicht als solche gemeldet.
+
+### 19.4 Block-Audit
+Messung: mittlere Farbe/Sättigung/Luminanz pro Textur gegen Vanilla
+(`hue`-Differenz > 18° **und** `sat` > 0.12 ⇒ „fremd"). Ergebnis: Deepslate-Familie,
+Stein-Familie, Bedrock und die beiden Mossy-Blöcke waren lila (sat 0.16–0.42 statt
+0.00–0.05). Diese 17 Texturen werden als **Vanilla-Sprite mit Clean-Overlay** neu
+gebaut: periodischer 3×3-Median (kachelbar, `np.roll`), Luminanz-Normierung,
+Quantisierung auf 5 Graustufen; Mossy behält das Vanilla-Moosgrün. Bewusst
+unangetastet: Obsidian (freigegeben), Stein (v12 neutral, lum 204), Erde/Kies/Gras,
+Glas, Respawn Anchor, Fire.
+
+### 19.5 Glowstone
+Vanilla-Sprite bleibt die Struktur (Klumpen, Ecken, Kanten), nur die gesättigten
+Gold-Pixel werden per HSV-Remap auf Hue 313° mit `sat × 0.52`, `val × 1.15` gelegt:
+rosa-lila, leuchtend, kachelbar — kein Fensterglas-Look.

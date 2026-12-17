@@ -207,3 +207,39 @@ checkpoints `/tmp/cp12/c1_textures … c5_final`.
   animation is on the 2D item texture only, not faked.
 * Transparent particles: crit, sweep, explosion, wind-charge gust, mace-smash gust and
   big smoke no longer show at all — that is the visual side effect of the request.
+
+---
+
+# v13 — Fix & Politur
+
+Build: `build_v13.py` (Basis v12), QA: `qa_v13.py`, Checkpoints `/tmp/cp13/c1 … c6`.
+**Datei:** `J7YX_200_Special_v13_1.21.11.zip` · 313 Einträge · 685 566 B ·
+SHA-256 `9dd583cd09c53c3a42d7e12b4e455983ccc46b113115d3c07ce6347dbd696273`
+
+| # | Punkt | Umsetzung |
+|---|---|---|
+| 1 | Home/Titel | `gui/title/minecraft.png`-Override **entfernt** → Vanilla-Wortmarke zurück; `panorama_overlay.png` **byte-identisch zu v12** (SHA-Vergleich in `qa_v13.py`); kein J7YX, kein Fremdtext |
+| 2 | Mace | Vanilla-Silhouette, Körper lila (`hue 273°, sat 0.51`), Griff deutlich violett; keine 3D-/Riesenmodelle |
+| 3 | Trident | **Vanilla-16×16-Sprite** als Basis, weiße Zacken unverändert, nur der Türkis-Stiel → Lila (32 Pixel); `trident.png.mcmeta` und `trident_in_hand.json` entfernt → Vanilla-Display/Proportionen |
+| 4 | Blast Protection | CIT-Paket **vollständig vorbereitet**: 32 Regeln, 20 rote Texturen, fertiges `J7YX_BlastProtection_CIT_1.21.11.zip`; sichtbar **nur mit CIT Resewn** (+ „Show me your blast protection") |
+| 5 | Deepslate-Familie | 9 Texturen auf Vanilla-Struktur, neutrales Grau (`sat 0.00`, lum 68–79), entrauscht + 5 Graustufen |
+| 6 | Block-Audit | Stone-Familie (`cobblestone`, `stone_bricks`, `cracked_`, `chiseled_`, `smooth_stone`) auf helles Neutralgrau, `bedrock` dunkelgrau, `mossy_*` grau mit Vanilla-Moosgrün; Obsidian, Gras, Erde, Kies, Stein, Glas, Anchor unverändert |
+| 7 | Glowstone | Vanilla-Klumpenstruktur (Hue-Remap des Vanilla-Sprites), rosa-lila `hue 313°, sat 0.29, lum 156` — kein Fensterglas-Look |
+| 8 | Abschluss | Checkpoints `c1_branding_home … c6_final`, verlustfreie PNG-Optimierung |
+
+## v13 Block-Audit (Vanilla-Vergleich, Messwerte aus `qa_v13.py`)
+
+| Block | vorher (v12) | nachher (v13) |
+|---|---|---|
+| deepslate, deepslate_top, cobbled/polished/bricks/tiles/chiseled/cracked | lila, sat ≈ 0.41, lum 29–43 | neutral, sat 0.00, lum 68–79 |
+| cobblestone, stone_bricks, cracked_/chiseled_stone_bricks, smooth_stone | lila, sat ≈ 0.17, lum 90–101 | neutral, sat 0.00, lum 180–196 |
+| bedrock | lila, sat 0.39, lum 43 | neutral, sat 0.00, lum 81 |
+| mossy_cobblestone, mossy_stone_bricks | lila statt Moos | grau + Moosgrün (hue 82°) |
+| glowstone | 4-Felder-Fensterlook, lum 103 | Vanilla-Klumpen, rosa-lila, lum 156 |
+| unverändert | obsidian (lila, freigegeben), stone, dirt/coarse_dirt, gravel, grass, glass, respawn anchor, fire | — |
+
+## v13 Grenzen
+
+* **Nicht im Minecraft-Client getestet.**
+* Blast Protection bleibt **ohne CIT Resewn unsichtbar** — Assets liegen bereit, die Mod fehlt clientseitig.
+* Trident-Vanilla-Display heißt: keine Wasser-Tropfen-Animation und keine Hand-Skalierung mehr (die waren v12-Zusätze, jetzt auf Wunsch zurückgesetzt).
