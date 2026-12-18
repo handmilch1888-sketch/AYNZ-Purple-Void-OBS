@@ -243,3 +243,34 @@ SHA-256 `9dd583cd09c53c3a42d7e12b4e455983ccc46b113115d3c07ce6347dbd696273`
 * **Nicht im Minecraft-Client getestet.**
 * Blast Protection bleibt **ohne CIT Resewn unsichtbar** — Assets liegen bereit, die Mod fehlt clientseitig.
 * Trident-Vanilla-Display heißt: keine Wasser-Tropfen-Animation und keine Hand-Skalierung mehr (die waren v12-Zusätze, jetzt auf Wunsch zurückgesetzt).
+
+---
+
+# v14 — Fix & Politur
+
+Build: `build_v14.py` (Basis v13), QA: `qa_v14.py`, Checkpoints `/tmp/cp14/c1_trident … c6_final`.
+**Datei:** `J7YX_200_Special_v14_1.21.11.zip` · 314 Einträge · 699 657 B ·
+SHA-256 `e704a317f0330c125c0f33aa40dbe8ef258be283c1618b23ce2e4e8a94a8d906`
+
+| # | Punkt | Umsetzung |
+|---|---|---|
+| 1 | Trident in der Hand | neue `textures/entity/trident.png` (die 3D-Textur, die Vanilla für Hand/Third-Person nutzt): Türkis → **sattes Lila**, metallene Spitzen hell, alle Pixel voll deckend (`0` halbtransparente Pixel). Hotbar-/Inventar-Sprite `item/trident.png` **byte-identisch zu v13** |
+| 2 | Mace | nur noch **eine** Lila-Rampe über dem Vanilla-Sprite → das dunkle Dreieck über dem Griff ist weg (min. Luminanz 81 statt nahezu schwarz); Modell/Item-Definition sind ohnehin Vanilla, nichts wird überschrieben |
+| 3 | Glint | neues Muster aus dünnen, geschwungenen Lila-Linien; Item-Mittelhelligkeit 47.8 → **68.3**, Maximum 164 → 221; Rüstung 69.0 → **84.4**; 0 blaue Pixel; `.mcmeta` `blur: true` bleiben |
+| 4 | Blöcke | `dirt`, `coarse_dirt`, `grass_block_side`, `grass_block_side_overlay` aus Vanilla neu gebaut (periodischer 3×3-Median + 7 Tonstufen) — Vanilla-Farbwelt, weniger Rauschen, weichere Übergänge; Deepslate-/Stein-Familie, Bedrock und Mossy waren schon in v13 so gebaut |
+| 5 | Blast Protection | **vollständig entfernt**: `extras/cit_resewn/`, `J7YX_BlastProtection_CIT_1.21.11.zip`, alle CIT-/Overlay-Reste — im ZIP gibt es 0 Dateien mit `cit`, `citresewn`, `blast_protection`, `optifine` oder `mcpatcher` |
+| 6 | Abschluss | Checkpoints `c1_trident … c6_final`, verlustfreie PNG-Optimierung |
+
+## v14 Blockstatus (alle 40 Blocktexturen)
+
+| Status | Blöcke |
+|---|---|
+| **neu geglättet (Vanilla-Basis)** | dirt, coarse_dirt, grass_block_side, grass_block_side_overlay |
+| schon geglättet (v13, Vanilla-Basis) | deepslate, deepslate_top, cobbled_deepslate, polished_deepslate, deepslate_bricks, deepslate_tiles, cracked_deepslate_bricks, cracked_deepslate_tiles, chiseled_deepslate, cobblestone, stone_bricks, cracked_stone_bricks, chiseled_stone_bricks, smooth_stone, bedrock, mossy_cobblestone, mossy_stone_bricks |
+| unverändert (bewusst) | glowstone (Vorgabe), obsidian (freigegebene Farbe), stone (neutral, flach), grass_block_top (Grasstil), glass, cobweb, respawn_anchor_* (7), fire_0/fire_1 |
+
+## v14 Grenzen
+
+* **Nicht im Minecraft-Client getestet.**
+* Die Handdarstellung des Tridents hängt an `textures/entity/trident.png` — die Textur ist jetzt solide lila; Form und Proportionen bleiben Vanilla (kein Modell, keine Display-Transforms im Pack).
+* Glint ist eine einzelne Textur pro Kategorie; „Stärke pro Item" (z. B. Schild schwächer) ist mit einem reinen Pack weiterhin nicht möglich.

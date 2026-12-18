@@ -1248,3 +1248,45 @@ Glas, Respawn Anchor, Fire.
 Vanilla-Sprite bleibt die Struktur (Klumpen, Ecken, Kanten), nur die gesättigten
 Gold-Pixel werden per HSV-Remap auf Hue 313° mit `sat × 0.52`, `val × 1.15` gelegt:
 rosa-lila, leuchtend, kachelbar — kein Fensterglas-Look.
+
+---
+
+## 20. v14 — Fix & Politur
+
+`build_v14.py` baut auf v13 auf; Checkpoints `c1_trident`, `c2_mace`, `c3_glint`,
+`c4_blocks`, `c5_blast_removed`, `c6_final` in `/tmp/cp14`.
+
+### 20.1 Trident in der Hand
+Ursache des „blass-blauen, glasigen" Looks war nicht das Modell, sondern die
+**fehlende** `textures/entity/trident.png`: Hand/Third-Person rendert die 3D-Textur,
+und die ist Vanilla-türkis. `build_trident_entity()` setzt alle Pixel mit
+`sat > 0.06` auf Hue 280° (`sat × 1.30`, `val × 1.04`), helle Metallpixel bekommen
+einen Lilastich, und jedes `alpha > 0` wird auf 255 gesetzt (0 halbtransparente
+Pixel im Ergebnis). Das Hotbar-Sprite bleibt unangetastet (Hash-Vergleich in
+`qa_v14.py`).
+
+### 20.2 Mace
+Das „dunkle Dreieck" kam von der v13-Zwei-Rampen-Lösung: die Grip-Maske schnitt in
+die Kopfunterseite und färbte sie mit `DEEP (46,22,66)`. v14 nutzt **eine** Rampe
+`P3 → LIL → LIL2 → PALE` über die Vanilla-Luminanz (`gamma 0.62`, `×1.45`):
+kleinste Luminanz 81, alles violett, Anteil 100 %. Modell/Item-Definition sind
+Vanilla (nichts im Pack).
+
+### 20.3 Glint
+`glint()` erzeugt zwei überlagerte Sinusfelder mit Phasen-Warping; die Linien sind
+Gauß-Ridges (`exp(-(s/w)²)`, `w = 0.17`), also dünn und klar statt breiter Flächen.
+Messwerte: Item mean 47.8 → 68.3, max 164 → 221, 8 % Pixel > 180 (dünne Linien);
+Rüstung mean 69.0 → 84.4, max 218 → 230. Keine blauen Pixel, kein Clipping bei 255.
+
+### 20.4 Blöcke
+`clean_block()` nimmt das Vanilla-Sprite, glättet jeden Kanal mit einem periodischen
+3×3-Median (kachelbar via `np.roll`) und quantisiert auf 7 Stufen — Farbe bleibt,
+Rauschen geht. v14: dirt, coarse_dirt, grass_block_side, grass_block_side_overlay.
+Bewusst unangetastet: glowstone, obsidian, stone, grass_block_top, glass, cobweb,
+respawn anchor, fire.
+
+### 20.5 Blast Protection entfernt
+`remove_blast_protection()` löscht `extras/cit_resewn/` und
+`J7YX_BlastProtection_CIT_1.21.11.zip` und prüft das Staging-Verzeichnis auf
+`cit`, `citresewn`, `blast_protection`, `optifine`, `mcpatcher` (0 Treffer). Keine
+Mod-Abhängigkeit mehr, keine roten Rüstungstexturen, keine Regeln.
