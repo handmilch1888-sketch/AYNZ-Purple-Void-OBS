@@ -274,3 +274,40 @@ SHA-256 `e704a317f0330c125c0f33aa40dbe8ef258be283c1618b23ce2e4e8a94a8d906`
 * **Nicht im Minecraft-Client getestet.**
 * Die Handdarstellung des Tridents hängt an `textures/entity/trident.png` — die Textur ist jetzt solide lila; Form und Proportionen bleiben Vanilla (kein Modell, keine Display-Transforms im Pack).
 * Glint ist eine einzelne Textur pro Kategorie; „Stärke pro Item" (z. B. Schild schwächer) ist mit einem reinen Pack weiterhin nicht möglich.
+
+---
+
+# v15 — Fix & Politur
+
+Build: `build_v15.py` (Basis v14), QA: `qa_v15.py`, Checkpoints `/tmp/cp15/c1_glint … c5_final`.
+**Datei:** `J7YX_200_Special_v15_1.21.11.zip` · 315 Einträge · 697 168 B ·
+SHA-256 `909f071f5957491b02ba340d5fb2adb38a47b5406d24a4ab8aa20fd250dda988`
+
+| # | Punkt | Umsetzung |
+|---|---|---|
+| 1 | Glint | heller, weißer, dünnere Linien: Item-Mittel **68.3 → 98.0** (max 221 → **248**), Rüstung **84.4 → 103.9** (max 244), heiße Linien fast weiß (`255,244,252`) auf mittlerem Violett, Linienbreite `w = 0.105`; nur **7,4 %** der Pixel > 200 (dünn), **0 blaue Pixel**, `.mcmeta` `blur: true` |
+| 2 | Erde | `dirt.png` wieder aus der **Vanilla-Textur**: 10 Tonstufen-Raster, warmer Braunshift (×1.08/1.00/0.90), jeder Pixel in warmes Braun gezwungen (`g ≤ 0.82·r`, `b ≤ 0.62·r`) → keine grauen/blauen Punkte, keine dunklen Artefakte (Luminanz 71–143), Wrap-Kante ≈ Innenkante (kachelbar) |
+| 3 | Erde/Gras-Seiten | `dirt`, `coarse_dirt`, `grass_block_side` (Grünkappe bleibt Vanilla-Grün) und `grass_block_side_overlay` (nur entrauscht, bleibt Graustufen für den Biom-Tint). `dirt_path`, `podzol`, `mycelium` sind im Pack nicht enthalten |
+| 4 | Stein | Basis unverändert (helles Clean-Grau), **5 zusätzliche** kurze Strichpartikel im gleichen Stil (Ton 214/198 + Schattenzeile 190) → 24 Pixel geändert, `max |b−r| = 0` (kein Blaustich) |
+| 5 | Mace | Kopf **metallisch silbern** (neutrale Rampe 92→222, 64 % der Pixel), Griff **dicker** (2 px, +8 Pixel Fläche) und lilafarben; neues `models/item/mace.json` mit `parent: handheld_mace` und größeren Hand-Transforms (Third Person 1.15, First Person 1.0), Hotbar/GUI unverändert 1.0 |
+| 6 | Abschluss | Checkpoints `c1_glint, c2_dirt_grass, c3_stone, c4_mace, c5_final`, verlustfreie PNG-Optimierung |
+
+## v15 Messwerte (`qa_v15.py`)
+
+| Datei | Wert |
+|---|---|
+| `enchanted_glint_item.png` | mean 68.3 → 98.0, max 248, bright 7,4 %, 0 blaue px |
+| `enchanted_glint_armor.png` | mean 84.4 → 103.9, max 244, bright 11,9 %, 0 blaue px |
+| `dirt.png` | 0 blaue px, Luminanz 71–143, Wrap 28.3 vs Innen 24.1 |
+| `coarse_dirt.png` | 0 blaue px, Luminanz 59–143 |
+| `grass_block_side.png` | 0 blaue px, Grünkappe max `g−r` = 64, Seite braun |
+| `stone.png` | 24/256 Pixel geändert (5 neue Striche), max `b−r` = 0 |
+| `item/mace.png` | 107 sichtbare Pixel, 64 % Silber / 36 % Violett, min. Luminanz 57 |
+
+Unverändert (Hash-Vergleich): `pack.png`, `pack.mcmeta`, Home-Hintergrund, Glowstone, Obsidian, Trident-Sprite **und** `entity/trident.png`, Inventar, Elytra.
+
+## v15 Grenzen
+
+* **Nicht im Minecraft-Client getestet.**
+* `enchanted_glint_entity.png` existiert in 1.21.11 nicht; F5/Rüstung nutzt `enchanted_glint_armor.png`.
+* Mace-Größe in der Hand kommt ausschließlich aus Display-Transforms (Modell bleibt `handheld_mace`, keine Geometrie-Änderung, keine Sichtblockade).

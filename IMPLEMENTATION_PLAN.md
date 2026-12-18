@@ -1290,3 +1290,39 @@ respawn anchor, fire.
 `J7YX_BlastProtection_CIT_1.21.11.zip` und prüft das Staging-Verzeichnis auf
 `cit`, `citresewn`, `blast_protection`, `optifine`, `mcpatcher` (0 Treffer). Keine
 Mod-Abhängigkeit mehr, keine roten Rüstungstexturen, keine Regeln.
+
+---
+
+## 21. v15 — Glint, Erde/Gras, Stein, Mace
+
+`build_v15.py` baut auf v14 auf; Checkpoints `c1_glint`, `c2_dirt_grass`, `c3_stone`,
+`c4_mace`, `c5_final` in `/tmp/cp15`.
+
+### 21.1 Glint
+Gleiche Wellen-Konstruktion wie v14 (zwei phasen-gewarp­te Sinusfelder, Gauß-Ridges),
+aber: Linienbreite `w` 0.17 → **0.105**, Hot-Farbe `(236,208,252)` → **`(255,244,252)`**,
+Basis von `(40,20,58)` auf `(86,54,112)` angehoben, Gain 1.15 → **1.40** (Rüstung 1.60).
+Ergebnis: mean 98.0 / max 248 bei nur 7,4 % Fläche > 200 — also helle, feine Linien
+statt breiter Flächen; 0 blaue Pixel.
+
+### 21.2 Erde und Gras-Seite
+`warm_clean()` benutzt die **Vanilla-Textur** (kein Neuentwurf), rastet die Luminanz
+auf ein 10-Stufen-Raster (`floor 58`, damit keine schwarzen Punkte entstehen), skaliert
+die Farbe mit `(1.08, 1.00, 0.90)` und zwingt anschließend jeden Pixel in warmes Braun
+(`g ≤ 0.82·r`, `b ≤ 0.62·r`). Bei `grass_block_side` wird die Grünkappe (Hue 0.15–0.45,
+Sat > 0.20) aus dem Vanilla-Sprite zurückgesetzt. Die Overlay-Textur bleibt Graustufen
+(Sie wird zur Laufzeit mit dem Biom-Grün multipliziert).
+
+### 21.3 Stein
+Basis bleibt die v12/v13-Steintextur. `build_stone()` prüft für jeden neuen Strich, ob
+alle Zielpixel noch Grundton sind (keine Überschreibung bestehender Partikel), malt
+4–5 px lange Linien in 214/198 und darunter die übliche Schattenzeile 190. 5 Striche,
+24 Pixel, kein Blaustich.
+
+### 21.4 Mace
+Kopf: neutrale Silber-Rampe `(92,94,102) → (222,224,230)` über die Vanilla-Luminanz
+(`gamma 0.75`). Griff: Diagonale (0.6,14.6) → (7.6,7.6) als Maske, um 1 px nach
+unten/rechts verdickt (nur in transparente Flächen), Rampe `(74,38,106) → (184,128,220)`
+mit `gamma 0.70`. `models/item/mace.json` erbt `minecraft:item/handheld_mace` und
+skaliert nur die Hand-Darstellung (Third Person 1.15, First Person 1.0, GUI 1.0) —
+Geometrie bleibt Vanilla.
